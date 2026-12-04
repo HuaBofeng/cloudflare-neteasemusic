@@ -1,0 +1,17 @@
+{
+  "name": "shengyu-cloudflare",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Shengyu - SPlayer-style NetEase Cloud Music client with quality parser on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "wrangler deploy --dry-run --outdir .wrangler-dist"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>声屿 · 网易云音乐</title>
+    <meta name="description" content="SPlayer 风格的网易云音乐网页客户端，支持搜索、歌单、每日推荐、登录、音质解析、下载与歌词。" />
+    <meta name="theme-color" content="#111722" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/assets/icon-192.png" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <svg class="svg-sprite" aria-hidden="true">
+      <defs>
+        <linearGradient id="logo-gradient" x1="4" y1="2" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#ff7a68" />
+          <stop offset="1" stop-color="#e33c4f" />
+        </linearGradient>
+      </defs>
+      <symbol id="i-logo" viewBox="0 0 32 32">
+        <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#logo-gradient)" />
+        <path d="M11 20.5v-4M16 23V9M21 20.5v-4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-home" viewBox="0 0 24 24">
+        <path d="M4 11l8-6.5 8 6.5v8a1 1 0 0 1-1 1h-5v-5h-4v5H5a1 1 0 0 1-1-1v-8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M15.8 8.2l-2 5.6-5.6 2 2-5.6 5.6-2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24">
+        <rect x="4" y="5.5" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M8 3.5v4M16 3.5v4M4 10h16M8 14h3M13 14h3M8 17h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24">
+        <path d="M5 20V10M10 20V5M15 20v-7M20 20V8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-wave" viewBox="0 0 24 24">
+        <path d="M3 12h2.2l2.3-7 3.2 14 2.8-10 1.8 5H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v10M8 10.5l4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path d="M10 13.8a4.2 4.2 0 0 0 6 0l2.2-2.2a4.2 4.2 0 0 0-6-6L11 6.8M14 10.2a4.2 4.2 0 0 0-6 0l-2.2 2.2a4.2 4.2 0 0 0 6 6l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-switch" viewBox="0 0 24 24">
+        <path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24">
+        <path d="M4 11V9a3 3 0 0 1 3-3h10l-3-3M20 13v2a3 3 0 0 1-3 3H7l3 3M4 11l-3-3M20 13l3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-repeat-one" viewBox="0 0 24 24">
+        <path d="M4 11V9a3 3 0 0 1 3-3h10l-3-3M20 13v2a3 3 0 0 1-3 3H7l3 3M4 11l-3-3M20 13l3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12 9.5v5M10.8 10.4l1.2-.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24">
+        <path d="M4 7h3.5c4 0 5 10 9 10H20M17 4l3 3-3 3M4 17h3.5c1.2 0 2.1-.9 2.9-2M15 9c.7-1.2 1.6-2 3-2h2M17 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-star" viewBox="0 0 24 24">
+        <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24">
+        <path d="M7 18h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6.2 9.4 4.3 4.3 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M12 13v7M9 16l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-comment" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H9l-5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M8 9h8M8 12h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-video" viewBox="0 0 24 24">
+        <rect x="3" y="6" width="13" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M16 10l5-3v10l-5-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-auto" viewBox="0 0 24 24">
+        <path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24">
+        <path d="M12 20s-7.5-4.6-7.5-9.5A4.5 4.5 0 0 1 12 7.2a4.5 4.5 0 0 1 7.5 3.3C19.5 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-heart-fill" viewBox="0 0 24 24">
+        <path d="M12 20s-7.5-4.6-7.5-9.5A4.5 4.5 0 0 1 12 7.2a4.5 4.5 0 0 1 7.5 3.3C19.5 15.4 12 20 12 20Z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M8.5 6.8v10.4c0 .8.9 1.3 1.6.9l8-5.2c.6-.4.6-1.4 0-1.8l-8-5.2c-.7-.4-1.6.1-1.6.9Z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <rect x="7" y="5" width="3.6" height="14" rx="1.3" fill="currentColor" />
+        <rect x="13.4" y="5" width="3.6" height="14" rx="1.3" fill="currentColor" />
+      </symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24">
+        <path d="M6 5v14M18 6.4v11.2c0 .8-.9 1.3-1.6.8l-7.3-5.6a1 1 0 0 1 0-1.6l7.3-5.6c.7-.5 1.6 0 1.6.8Z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="M18 5v14M6 6.4v11.2c0 .8.9 1.3 1.6.8l7.3-5.6a1 1 0 0 0 0-1.6L7.6 5.6C6.9 5.1 6 5.6 6 6.4Z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24">
+        <path d="M5 10v4h3l4 3.2V6.8L8 10H5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M15.5 9a4.4 4.4 0 0 1 0 6M18.2 6.4a8 8 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-muted" viewBox="0 0 24 24">
+        <path d="M5 10v4h3l4 3.2V6.8L8 10H5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M15 10l5 5M20 10l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+        <path d="M16 16l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24">
+        <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24">
+        <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path d="M4 6h10M4 12h10M4 18h7M17 12v6M17 12l3-1v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-lyrics" viewBox="0 0 24 24">
+        <path d="M5 5h14M5 10h9M5 15h11M5 20h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24">
+        <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path d="M14 4h6v6M20 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-login" viewBox="0 0 24 24">
+        <path d="M14 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24">
+        <path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24">
+        <path d="M4 4h6v6H4V4ZM14 4h6v6h-6V4ZM4 14h6v6H4v-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M14 14h2v2h-2v-2ZM18 14h2v6h-2M14 18h2v2h-2M18 20h2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="10" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M11 17.5h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <circle cx="12" cy="15" r="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-cookie" viewBox="0 0 24 24">
+        <path d="M20 13.2A8.2 8.2 0 1 1 10.8 4a4 4 0 0 0 5 5 4 4 0 0 0 4.2 4.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <circle cx="9" cy="10" r="1" fill="currentColor" />
+        <circle cx="13" cy="15" r="1" fill="currentColor" />
+        <circle cx="8" cy="16" r=".8" fill="currentColor" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 4l9 16H3L12 4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M12 9v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        <circle cx="12" cy="17" r="1" fill="currentColor" />
+      </symbol>
+      <symbol id="i-music" viewBox="0 0 24 24">
+        <path d="M9 18V6.6a1 1 0 0 1 .78-.98l8-1.78A1 1 0 0 1 19 4.82V16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        <ellipse cx="6.6" cy="18.2" rx="3.1" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <ellipse cx="16.6" cy="16.2" rx="3.1" ry="2.4" fill="none" stroke="currentColor" stroke-width="1.6" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M10 4h4M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+    </svg>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#/home">
+          <span class="brand-mark"><svg><use href="#i-logo" /></svg></span>
+          <span class="brand-text"><strong>声屿</strong><small>SOUND ISLE</small></span>
+        </a>
+
+        <div class="sidebar-scroll">
+          <p class="nav-label">在线音乐</p>
+          <nav class="nav-list">
+            <button class="nav-item active" data-route="home" type="button">
+              <svg><use href="#i-home" /></svg><span>个性推荐</span>
+            </button>
+            <button class="nav-item" data-route="discover" type="button">
+              <svg><use href="#i-compass" /></svg><span>发现音乐</span>
+            </button>
+            <button class="nav-item" data-route="daily" type="button">
+              <svg><use href="#i-calendar" /></svg><span>每日推荐</span>
+            </button>
+            <button class="nav-item" data-route="toplist" type="button">
+              <svg><use href="#i-chart" /></svg><span>排行榜</span>
+            </button>
+            <button class="nav-item" data-route="parse" type="button">
+              <svg><use href="#i-wave" /></svg><span>音质解析</span>
+            </button>
+          </nav>
+
+          <p class="nav-label">我的音乐</p>
+          <nav class="nav-list">
+            <button class="nav-item" data-route="liked" type="button">
+              <svg><use href="#i-heart" /></svg><span>喜欢的音乐</span>
+            </button>
+            <button class="nav-item" data-route="recent" type="button">
+              <svg><use href="#i-clock" /></svg><span>最近播放</span>
+            </button>
+            <button class="nav-item" data-route="local" type="button">
+              <svg><use href="#i-folder" /></svg><span>本地音乐</span>
+            </button>
+            <button class="nav-item" data-route="favorites" type="button">
+              <svg><use href="#i-star" /></svg><span>我的收藏</span>
+            </button>
+            <button class="nav-item" data-route="cloud" type="button">
+              <svg><use href="#i-cloud" /></svg><span>音乐云盘</span>
+            </button>
+            <button class="nav-item" data-route="queue" type="button">
+              <svg><use href="#i-list" /></svg><span>播放队列</span>
+            </button>
+            <button class="nav-item" data-route="profile" type="button">
+              <svg><use href="#i-user" /></svg><span>个人主页</span>
+            </button>
+            <button class="nav-item" data-route="settings" type="button">
+              <svg><use href="#i-settings" /></svg><span>设置</span>
+            </button>
+          </nav>
+
+          <div class="nav-label nav-label-row">
+            <span>我的歌单</span>
+            <button class="mini-icon" id="refreshPlaylists" type="button" title="刷新歌单">
+              <svg><use href="#i-plus" /></svg>
+            </button>
+          </div>
+          <div class="sidebar-playlists" id="sidebarPlaylists">
+            <p class="sidebar-empty">登录后显示歌单</p>
+          </div>
+        </div>
+
+        <div class="sidebar-user">
+          <button class="sidebar-login" id="sidebarLogin" type="button">
+            <svg><use href="#i-login" /></svg>
+            登录网易云
+          </button>
+          <div class="sidebar-profile" id="sidebarProfile" hidden>
+            <span class="avatar small" id="sidebarAvatar"><img id="sidebarAvatarImg" alt="" /><span id="sidebarAvatarFallback">云</span></span>
+            <span class="profile-copy"><strong id="sidebarUserName">网易云用户</strong><small id="sidebarVip" hidden>黑胶VIP</small></span>
+            <button class="mini-icon" id="logoutBtn" type="button" title="退出登录">
+              <svg><use href="#i-logout" /></svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main-shell">
+        <header class="topbar">
+          <div class="history-buttons">
+            <button class="icon-button" id="backBtn" type="button" aria-label="后退"><svg><use href="#i-arrow-left" /></svg></button>
+            <button class="icon-button" id="forwardBtn" type="button" aria-label="前进"><svg><use href="#i-arrow-right" /></svg></button>
+          </div>
+
+          <form class="search-box" id="searchForm" role="search">
+            <svg><use href="#i-search" /></svg>
+            <input id="searchInput" type="search" placeholder="搜索音乐、歌单、歌手" autocomplete="off" maxlength="80" aria-label="搜索" />
+            <kbd>Enter</kbd>
+          </form>
+
+          <div class="top-actions">
+            <span class="api-pill" id="apiStatus"><i></i><span id="apiStatusText">API</span></span>
+            <button class="top-login" id="loginBtn" type="button">
+              <svg><use href="#i-login" /></svg><span>登录</span>
+            </button>
+            <button class="top-user" id="topUser" type="button" hidden>
+              <span class="avatar tiny" id="topAvatar"><img id="topAvatarImg" alt="" /><span id="topAvatarFallback">云</span></span>
+              <span id="topUserName">网易云用户</span>
+              <svg class="user-chevron"><use href="#i-chevron-down" /></svg>
+            </button>
+            <div class="account-menu" id="accountMenu" hidden>
+              <div class="account-menu-head">
+                <span class="avatar small" id="accountMenuAvatar"><img id="accountMenuAvatarImg" alt="" /><span id="accountMenuAvatarFallback">云</span></span>
+                <div class="account-menu-copy">
+                  <strong id="accountMenuName">网易云用户</strong>
+                  <small id="accountMenuMeta">已登录</small>
+                </div>
+              </div>
+              <div class="account-menu-actions">
+                <button id="accountProfileBtn" type="button"><svg><use href="#i-user" /></svg><span>个人主页</span></button>
+                <button id="accountSettingsBtn" type="button"><svg><use href="#i-settings" /></svg><span>设置</span></button>
+                <button id="switchAccountBtn" type="button"><svg><use href="#i-switch" /></svg><span>切换账号</span></button>
+                <button id="accountLogoutBtn" type="button"><svg><use href="#i-logout" /></svg><span>退出登录</span></button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main class="page" id="page"></main>
+      </div>
+    </div>
+
+    <footer class="player" id="player">
+      <div class="player-track">
+        <span class="avatar player-avatar" id="playerAvatar"><img id="playerCoverImg" alt="" /><svg><use href="#i-music" /></svg></span>
+        <div class="player-copy">
+          <strong id="playerTitle">未播放</strong>
+          <span id="playerArtists">选择一首歌开始</span>
+        </div>
+        <button class="icon-button like-button" id="playerLike" type="button" aria-label="喜欢">
+          <svg><use href="#i-heart" /></svg>
+        </button>
+      </div>
+
+      <div class="player-center">
+        <div class="player-controls">
+          <button class="icon-button play-mode-button" id="playModeBtn" type="button" aria-label="播放模式" title="列表循环">
+            <svg id="playModeIcon"><use href="#i-repeat" /></svg>
+          </button>
+          <button class="icon-button" id="prevBtn" type="button" aria-label="上一首"><svg><use href="#i-prev" /></svg></button>
+          <button class="play-button" id="playBtn" type="button" aria-label="播放"><svg id="playIcon"><use href="#i-play" /></svg></button>
+          <button class="icon-button" id="nextBtn" type="button" aria-label="下一首"><svg><use href="#i-next" /></svg></button>
+        </div>
+        <div class="progress-row">
+          <span id="currentTime">0:00</span>
+          <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+          <span id="duration">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <label class="quality-select">
+          <span>音质</span>
+          <select id="qualitySelect" aria-label="音质">
+            <option value="standard">标准 128k</option>
+            <option value="higher">较高 192k</option>
+            <option value="exhigh">极高 320k</option>
+            <option value="lossless">无损 FLAC</option>
+            <option value="hires">Hi-Res</option>
+          </select>
+        </label>
+        <button class="icon-button" id="muteBtn" type="button" aria-label="静音"><svg><use href="#i-volume" /></svg></button>
+        <input class="volume-range" id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="音量" />
+        <button class="icon-button" id="mvBtn" type="button" aria-label="播放 MV" title="播放 MV" hidden>
+          <svg><use href="#i-video" /></svg>
+        </button>
+        <button class="icon-button" id="desktopLyricsBtn" type="button" aria-label="桌面歌词" title="桌面歌词">
+          <svg><use href="#i-monitor" /></svg>
+        </button>
+        <button class="icon-button" id="commentsBtn" type="button" aria-label="查看评论" title="查看评论">
+          <svg><use href="#i-comment" /></svg>
+        </button>
+        <button class="icon-button one-click-parse" id="oneClickParseBtn" type="button" aria-label="一键解析当前歌曲" title="一键解析当前歌曲">
+          <svg><use href="#i-wave" /></svg>
+        </button>
+        <button class="icon-button" id="sleepTimerBtn" type="button" aria-label="睡眠定时" title="睡眠定时：关闭">
+          <svg><use href="#i-clock" /></svg>
+        </button>
+        <button class="icon-button" id="queueBtn" type="button" aria-label="播放队列"><svg><use href="#i-list" /></svg></button>
+        <button class="icon-button" id="lyricsBtn" type="button" aria-label="歌词页面"><svg><use href="#i-lyrics" /></svg></button>
+        <a class="icon-button" id="songLink" href="https://music.163.com" target="_blank" rel="noreferrer" aria-label="在网易云打开">
+          <svg><use href="#i-external" /></svg>
+        </a>
+      </div>
+    </footer>
+
+    <aside class="queue-drawer" id="queueDrawer" hidden>
+      <header>
+        <div><strong>播放队列</strong><span id="queueCount">0 首</span></div>
+        <div class="queue-actions">
+          <button class="text-button" id="queueClear" type="button">清空</button>
+          <button class="icon-button" id="queueClose" type="button" aria-label="关闭队列"><svg><use href="#i-close" /></svg></button>
+        </div>
+      </header>
+      <div class="queue-list" id="queueList"></div>
+    </aside>
+
+    <section class="now-playing" id="nowPlaying" hidden>
+      <div class="np-backdrop" id="npBackdrop"></div>
+      <div class="np-shade"></div>
+      <button class="np-close icon-button" id="npClose" type="button" aria-label="收起"><svg><use href="#i-close" /></svg></button>
+
+      <div class="np-content">
+        <div class="np-left">
+          <div class="np-cover"><img id="npCover" alt="" /><div class="np-cover-fallback"><svg><use href="#i-music" /></svg></div></div>
+          <h1 id="npTitle">未播放</h1>
+          <p id="npArtists">选择一首歌开始</p>
+          <p id="npAlbum"></p>
+          <span class="np-quality" id="npQuality">—</span>
+          <select class="np-quality-select" id="npQualitySelect" aria-label="全屏播放音质">
+            <option value="standard">标准 128k</option>
+            <option value="higher">较高 192k</option>
+            <option value="exhigh">极高 320k</option>
+            <option value="lossless">无损 FLAC</option>
+            <option value="hires">Hi-Res</option>
+          </select>
+        </div>
+
+        <div class="np-right">
+          <div class="np-lyrics" id="npLyrics">
+            <p class="lyric-empty">播放歌曲后显示同步歌词</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="np-controls">
+        <canvas class="spectrum-canvas" id="spectrumCanvas" width="640" height="48" aria-hidden="true"></canvas>
+        <div class="np-progress">
+          <span id="npCurrent">0:00</span>
+          <input id="npProgress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+          <span id="npDuration">0:00</span>
+        </div>
+        <div class="np-buttons">
+          <button class="np-side-button" id="npPrev" type="button" aria-label="上一首"><svg><use href="#i-prev" /></svg></button>
+          <button class="np-play" id="npPlay" type="button" aria-label="播放"><svg id="npPlayIcon"><use href="#i-play" /></svg></button>
+          <button class="np-side-button" id="npNext" type="button" aria-label="下一首"><svg><use href="#i-next" /></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <div class="login-modal" id="loginModal" hidden>
+      <div class="login-backdrop" id="loginBackdrop"></div>
+      <section class="login-dialog" id="loginDialog" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+        <header class="login-head">
+          <div class="login-title">
+            <span class="login-mark"><svg><use href="#i-logo" /></svg></span>
+            <div><h2 id="loginTitle">登录网易云</h2><p>登录后使用当前账号解析音质</p></div>
+          </div>
+          <button class="icon-button" id="loginClose" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+
+        <div class="login-config" id="loginConfigNote" hidden>
+          <svg><use href="#i-alert" /></svg>
+          <div><strong>登录服务未配置</strong><p>请在 Worker 环境变量添加 <code>NETEASE_API_BASE</code>，指向已部署的 NeteaseCloudMusicApi。</p></div>
+        </div>
+
+        <div class="login-tabs" role="tablist" aria-label="登录方式">
+          <button type="button" class="active" data-auth-tab="qr"><svg><use href="#i-qr" /></svg><span>扫码</span></button>
+          <button type="button" data-auth-tab="phone"><svg><use href="#i-phone" /></svg><span>验证码</span></button>
+          <button type="button" data-auth-tab="password"><svg><use href="#i-lock" /></svg><span>密码</span></button>
+          <button type="button" data-auth-tab="cookie"><svg><use href="#i-cookie" /></svg><span>Cookie</span></button>
+        </div>
+
+        <label class="remember-row">
+          <input type="checkbox" id="rememberLogin" checked />
+          <span>保存登录 Cookie（30 天免登录）</span>
+        </label>
+
+        <div class="login-panels">
+          <section class="login-panel active" data-auth-panel="qr">
+            <div class="qr-frame">
+              <div class="qr-loading" id="qrLoading"><span class="spinner"></span><span>正在获取二维码…</span></div>
+              <img id="qrImage" alt="网易云登录二维码" hidden />
+              <div class="qr-user" id="qrUser" hidden><img id="qrAvatar" alt="" /><strong id="qrNickname"></strong></div>
+            </div>
+            <p class="qr-tip" id="qrTip">使用网易云音乐 App 扫码登录</p>
+            <div class="login-inline"><span>二维码由网易云接口实时生成</span><button class="text-button" id="qrRefresh" type="button">刷新二维码</button></div>
+          </section>
+
+          <section class="login-panel" data-auth-panel="phone" hidden>
+            <form class="login-form" id="phoneLoginForm" novalidate>
+              <label class="field"><span>手机号</span>
+                <div class="phone-row">
+                  <select id="phoneCountry" aria-label="国家或地区码">
+                    <option value="86">+86 中国大陆</option>
+                    <option value="852">+852 中国香港</option>
+                    <option value="853">+853 中国澳门</option>
+                    <option value="886">+886 中国台湾</option>
+                    <option value="1">+1 美国/加拿大</option>
+                    <option value="81">+81 日本</option>
+                    <option value="82">+82 韩国</option>
+                    <option value="65">+65 新加坡</option>
+                  </select>
+                  <input id="phoneInput" type="tel" inputmode="numeric" autocomplete="tel" placeholder="请输入手机号" />
+                </div>
+              </label>
+              <label class="field"><span>短信验证码</span>
+                <div class="captcha-row"><input id="captchaInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" /><button class="code-button" id="sendCaptcha" type="button">获取验证码</button></div>
+              </label>
+              <p class="form-message" id="phoneMessage" hidden></p>
+              <button class="login-submit" type="submit">登录</button>
+            </form>
+          </section>
+
+          <section class="login-panel" data-auth-panel="password" hidden>
+            <form class="login-form" id="passwordLoginForm" novalidate>
+              <label class="field"><span>手机号 / 邮箱</span>
+                <div class="account-row">
+                  <select id="passwordCountry" aria-label="国家或地区码">
+                    <option value="86">+86</option><option value="852">+852</option><option value="853">+853</option><option value="886">+886</option><option value="1">+1</option><option value="81">+81</option><option value="82">+82</option><option value="65">+65</option>
+                  </select>
+                  <input id="accountInput" type="text" autocomplete="username" placeholder="手机号或邮箱" />
+                </div>
+              </label>
+              <label class="field"><span>密码</span><input id="passwordInput" type="password" autocomplete="current-password" placeholder="请输入密码" /></label>
+              <p class="form-message" id="passwordMessage" hidden></p>
+              <button class="login-submit" type="submit">登录</button>
+            </form>
+          </section>
+
+          <section class="login-panel" data-auth-panel="cookie" hidden>
+            <p class="panel-copy">在 <a href="https://music.163.com" target="_blank" rel="noreferrer">music.163.com</a> 登录后复制 Cookie，至少包含 <code>MUSIC_U</code>。</p>
+            <textarea id="cookieInput" rows="5" spellcheck="false" placeholder="MUSIC_U=...; __csrf=...;"></textarea>
+            <p class="form-message" id="cookieMessage" hidden></p>
+            <button class="login-submit" id="cookieLoginBtn" type="button">使用 Cookie 登录</button>
+          </section>
+        </div>
+
+        <p class="login-footnote">登录态保存在本站 HttpOnly Cookie 中，仅用于请求网易云 API。不保存密码，也不会上传到第三方服务。</p>
+      </section>
+    </div>
+
+    <div class="app-modal" id="commentsModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="comments"></div>
+      <section class="comments-dialog" role="dialog" aria-modal="true" aria-labelledby="commentsTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">COMMENTS</p><h2 id="commentsTitle">歌曲评论</h2></div>
+          <button class="icon-button" data-close-modal="comments" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div class="comments-list" id="commentsList"></div>
+        <form class="comment-form" id="commentForm">
+          <textarea id="commentInput" rows="2" maxlength="500" placeholder="说点什么…"></textarea>
+          <button class="primary-button" type="submit">发送</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="app-modal" id="mvModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="mv"></div>
+      <section class="mv-dialog" role="dialog" aria-modal="true" aria-labelledby="mvTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">MUSIC VIDEO</p><h2 id="mvTitle">MV</h2></div>
+          <button class="icon-button" data-close-modal="mv" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div class="mv-frame"><video id="mvVideo" controls playsinline preload="metadata"></video></div>
+      </section>
+    </div>
+
+    <div class="app-modal" id="playlistModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="playlist"></div>
+      <section class="playlist-dialog" role="dialog" aria-modal="true" aria-labelledby="playlistModalTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">PLAYLIST</p><h2 id="playlistModalTitle">新建歌单</h2></div>
+          <button class="icon-button" data-close-modal="playlist" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <form id="playlistForm" class="playlist-form">
+          <label class="field"><span>歌单名称</span><input id="playlistNameInput" type="text" maxlength="40" placeholder="给歌单起个名字" /></label>
+          <label class="field"><span>简介</span><textarea id="playlistDescInput" rows="3" maxlength="200" placeholder="可选"></textarea></label>
+          <label class="remember-row"><input type="checkbox" id="playlistPrivateInput" /><span>设为私密歌单</span></label>
+          <button class="login-submit" type="submit">保存歌单</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="app-modal" id="localEditModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="localEdit"></div>
+      <section class="playlist-dialog" role="dialog" aria-modal="true" aria-labelledby="localEditTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">LOCAL MUSIC</p><h2 id="localEditTitle">编辑本地音乐信息</h2></div>
+          <button class="icon-button" data-close-modal="localEdit" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <form id="localEditForm" class="playlist-form">
+          <label class="field"><span>歌曲名</span><input id="localNameInput" type="text" maxlength="80" /></label>
+          <label class="field"><span>歌手</span><input id="localArtistInput" type="text" maxlength="80" /></label>
+          <label class="field"><span>专辑</span><input id="localAlbumInput" type="text" maxlength="80" /></label>
+          <label class="field"><span>封面 URL</span><input id="localCoverInput" type="url" placeholder="https://..." /></label>
+          <button class="login-submit" type="submit">保存信息</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="app-modal" id="addToPlaylistModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="addToPlaylist"></div>
+      <section class="playlist-dialog" role="dialog" aria-modal="true" aria-labelledby="addToPlaylistTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">ADD TO PLAYLIST</p><h2 id="addToPlaylistTitle">添加到歌单</h2></div>
+          <button class="icon-button" data-close-modal="addToPlaylist" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div class="add-playlist-list" id="addToPlaylistList"></div>
+      </section>
+    </div>
+
+    <audio id="audio" preload="metadata"></audio>
+    <div class="song-context-menu" id="songContextMenu" hidden>
+      <div class="context-song-name" id="contextSongName">歌曲</div>
+      <button data-context-action="parse" type="button"><svg><use href="#i-wave" /></svg><span>一键解析</span></button>
+      <button data-context-action="add-to-playlist" type="button"><svg><use href="#i-plus" /></svg><span>添加到歌单</span></button>
+      <button data-context-action="copy-id" type="button"><svg><use href="#i-copy" /></svg><span>复制歌曲 ID</span></button>
+      <button data-context-action="copy-link" type="button"><svg><use href="#i-link" /></svg><span>复制歌曲链接</span></button>
+      <button data-context-action="copy-name" type="button"><svg><use href="#i-music" /></svg><span>复制歌名</span></button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="/assets/app.js"></script>
+  </body>
+</html>
