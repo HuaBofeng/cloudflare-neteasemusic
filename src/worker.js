@@ -320,19 +320,39 @@ function hasMusicU(cookie) {
   return /(?:^|;\s*)MUSIC_U=/.test(cookie || "");
 }
 
-function getSessionCookie(request) {
+function readSession(request) {
   const cookies = parseCookies(request.headers.get("Cookie"));
   const encoded = cookies[SESSION_COOKIE];
-  if (!encoded) return "";
+  if (!encoded) return { cookie: "", profile: null };
   try {
-    return decodeBase64Url(encoded);
+    const decoded = decodeBase64Url(encoded);
+    if (decoded.startsWith("{")) {
+      const parsed = JSON.parse(decoded);
+      return {
+        cookie: String(parsed?.cookie || ""),
+        profile: parsed?.profile || null
+      };
+    }
+    return { cookie: decoded, profile: null };
   } catch {
-    return "";
+    return { cookie: "", profile: null };
   }
 }
 
-function sessionCookie(request, neteaseCookie, remember = true) {
-  const encoded = encodeBase64Url(neteaseCookie);
+function getSessionCookie(request) {
+  return readSession(request).cookie;
+}
+
+function getSessionProfile(request) {
+  return readSession(request).profile;
+}
+
+function sessionCookie(request, neteaseCookie, remember = true, profile = null) {
+  const encoded = encodeBase64Url(
+    profile
+      ? JSON.stringify({ cookie: neteaseCookie, profile })
+      : neteaseCookie
+  );
   const secure = new URL(request.url).protocol === "https:";
   return [
     `${SESSION_COOKIE}=${encoded}`,
@@ -560,6 +580,10 @@ async function requireUser(env, request) {
   const cookie = getSessionCookie(request);
   if (!cookie) {
     throw new HttpError("请先登录网易云账号", 401, "LOGIN_REQUIRED");
+  }
+  const storedProfile = getSessionProfile(request);
+  if (storedProfile) {
+    return { cookie, profile: normalizeProfile(storedProfile) };
   }
   const status = await loginStatus(env, cookie);
   if (!status.loggedIn) {
@@ -1586,6 +1610,17 @@ async function handleAuthSession(env, request) {
     });
   }
 
+  const storedProfile = getSessionProfile(request);
+  if (storedProfile) {
+    return json({
+      ok: true,
+      loggedIn: true,
+      profile: normalizeProfile(storedProfile),
+      apiConfigured: true,
+      loginEnabled: true
+    });
+  }
+
   try {
     const status = await loginStatus(env, cookie);
     if (!status.loggedIn) {
@@ -1645,7 +1680,7 @@ async function handleAuthCookie(env, request) {
   return json(
     { ok: true, loggedIn: true, profile: status.profile },
     200,
-    { "Set-Cookie": sessionCookie(request, cookie, remember) }
+    { "Set-Cookie": sessionCookie(request, cookie, remember, status.profile) }
   );
 }
 
@@ -1715,7 +1750,7 @@ async function handleAuthQrCheck(env, request, url) {
       profile: extractProfile(payload)
     },
     200,
-    { "Set-Cookie": sessionCookie(request, cookie, remember) }
+    { "Set-Cookie": sessionCookie(request, cookie, remember, extractProfile(payload)) }
   );
 }
 
@@ -1782,7 +1817,7 @@ async function handleAuthPhone(env, request) {
       profile: extractProfile(payload)
     },
     200,
-    { "Set-Cookie": sessionCookie(request, cookie, remember) }
+    { "Set-Cookie": sessionCookie(request, cookie, remember, extractProfile(payload)) }
   );
 }
 
@@ -1832,7 +1867,7 @@ async function handleAuthPassword(env, request) {
       profile: extractProfile(payload)
     },
     200,
-    { "Set-Cookie": sessionCookie(request, cookie, remember) }
+    { "Set-Cookie": sessionCookie(request, cookie, remember, extractProfile(payload)) }
   );
 }
 

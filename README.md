@@ -42,7 +42,7 @@ npx wrangler secret put NETEASE_API_BASE
 npx wrangler deploy
 ```
 
-详细步骤见 [DEPLOY.md](DEPLOY.md)，开发说明见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+详细步骤见 [DEPLOY.md](DEPLOY.md)，开发说明见 [DEVELOPMENT.md](DEVELOPMENT.md)，功能检查结果见 [TESTING.md](TESTING.md)。
 
 ![首页](docs/home.png)
 
@@ -86,7 +86,7 @@ npx wrangler deploy
 - 登录后读取网易云创建/收藏歌单
 - 侧边栏歌单快捷入口
 - 我的收藏：收藏歌单 / 关注歌手
-- 个人主页：头像、统计、我的歌单
+- 个人中心：头像、统计、概览、我的歌单、收藏、账号
 - 设置：主题、音质、渐入渐出、PWA
 - 新建歌单、编辑歌单
 - 右键添加歌曲到歌单
@@ -320,7 +320,7 @@ npm run dev
 | `POST /api/playlist/update` | 编辑歌单 |
 | `POST /api/playlist/tracks` | 添加/移除歌单歌曲 |
 | `POST /api/playlist/subscribe` | 收藏/取消收藏歌单 |
-| `GET /api/user/profile` | 个人主页与统计 |
+| `GET /api/user/profile` | 个人中心与统计 |
 | `GET /api/cloud/songs` | 云盘歌曲 |
 | `POST /api/cloud/upload` | 上传云盘歌曲 |
 | `POST /api/cloud/import` | 解析歌曲转存云盘 |
@@ -390,6 +390,8 @@ netease-cloudflare/
 ├── .dev.vars.example
 ├── DEVELOPMENT.md         # 开发文档
 ├── DEPLOY.md              # 部署教程
+├── TESTING.md             # 功能检查报告
+├── CHANGELOG.md
 ├── src/
 │   └── worker.js          # 路由、Session、登录、音质解析、下载、API 代理
 ├── public/

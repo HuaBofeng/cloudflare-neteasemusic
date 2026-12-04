@@ -63,11 +63,13 @@
     adaptiveColor: readPref("sy-adaptive-color", "1") !== "0",
     fadeEnabled: readPref("sy-fade", "1") !== "0",
     favoritesTab: "playlists",
+    profileTab: "overview",
     favoritesPlaylists: [],
     favoritesArtists: [],
     playlistEditId: "",
     profileData: null,
     cloudSongs: [],
+    cloudLoading: false,
     commentsSong: null,
     comments: null,
     commentsType: "music",
@@ -104,6 +106,8 @@
     accountMenuName: $("accountMenuName"),
     accountMenuMeta: $("accountMenuMeta"),
     switchAccountBtn: $("switchAccountBtn"),
+    accountProfileBtn: $("accountProfileBtn"),
+    accountSettingsBtn: $("accountSettingsBtn"),
     accountLogoutBtn: $("accountLogoutBtn"),
     sidebarLogin: $("sidebarLogin"),
     sidebarProfile: $("sidebarProfile"),
@@ -125,6 +129,9 @@
     playModeIcon: $("playModeIcon"),
     oneClickParseBtn: $("oneClickParseBtn"),
     sleepTimerBtn: $("sleepTimerBtn"),
+    playerMoreBtn: $("playerMoreBtn"),
+    playerMoreMenu: $("playerMoreMenu"),
+    playerMoreMv: $("playerMoreMv"),
     prevBtn: $("prevBtn"),
     playBtn: $("playBtn"),
     playIcon: $("playIcon"),
@@ -363,6 +370,16 @@
     els.playModeBtn.addEventListener("click", cyclePlayMode);
     els.oneClickParseBtn.addEventListener("click", oneClickParseCurrent);
     els.sleepTimerBtn.addEventListener("click", cycleSleepTimer);
+    els.playerMoreBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      els.playerMoreMenu.hidden = !els.playerMoreMenu.hidden;
+    });
+    els.playerMoreMenu.addEventListener("click", onPlayerMoreAction);
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest("#playerMoreMenu") && !event.target.closest("#playerMoreBtn")) {
+        els.playerMoreMenu.hidden = true;
+      }
+    });
     els.prevBtn.addEventListener("click", () => playAdjacent(-1));
     els.nextBtn.addEventListener("click", () => playAdjacent(1));
     els.npPlay.addEventListener("click", togglePlay);
@@ -571,7 +588,7 @@
         favorites: "我的收藏 · 声屿",
         cloud: "音乐云盘 · 声屿",
         queue: "播放队列 · 声屿",
-        profile: "个人主页 · 声屿",
+        profile: "个人中心 · 声屿",
         settings: "设置 · 声屿"
       }[routeInfo.name] || "声屿 · 网易云音乐";
     document.title = pageTitle;
@@ -701,9 +718,15 @@
         state.favoritesArtists = artistData.items || [];
         renderFavoritesPage(state.favoritesPlaylists, state.favoritesArtists);
       } else if (routeInfo.name === "cloud") {
+        const cached = getCachedCloudSongs();
+        state.cloudSongs = cached;
+        state.cloudLoading = true;
+        renderCloudPage();
         const data = await api("/api/cloud/songs");
         if (seq !== state.routeSeq) return;
         state.cloudSongs = data.items || [];
+        state.cloudLoading = false;
+        writeJsonPref("sy-cloud-cache", state.cloudSongs.slice(0, 300));
         state.pageSongs = state.cloudSongs;
         renderCloudPage();
       } else if (routeInfo.name === "queue") {
@@ -716,6 +739,9 @@
         ]);
         if (seq !== state.routeSeq) return;
         state.profileData = data;
+        if (["overview", "playlists", "favorites", "account"].includes(routeInfo.tab)) {
+          state.profileTab = routeInfo.tab;
+        }
         state.pageSongs = [];
         renderProfilePage(data, playlistData.items || []);
       } else if (routeInfo.name === "settings") {
@@ -726,6 +752,7 @@
       }
     } catch (error) {
       if (seq !== state.routeSeq) return;
+      if (error?.status === 401) setGuest();
       if (error?.status === 401 && ["daily", "liked", "favorites", "cloud", "profile"].includes(routeInfo.name)) {
         renderLoginPrompt(
           routeInfo.name === "daily"
@@ -886,6 +913,33 @@
       return;
     }
 
+    const profileTab = event.target.closest("[data-profile-tab]");
+    if (profileTab) {
+      state.profileTab = profileTab.dataset.profileTab;
+      history.replaceState(null, "", `#/profile?tab=${state.profileTab}`);
+      if (state.profileData) {
+        renderProfilePage(state.profileData, state.favoritesPlaylists);
+      }
+      return;
+    }
+
+    const switchFromCenter = event.target.closest("[data-switch-account]");
+    if (switchFromCenter) {
+      switchAccount();
+      return;
+    }
+
+    const recentPlay = event.target.closest("[data-recent-play]");
+    if (recentPlay) {
+      const recent = getRecent();
+      const index = Number(recentPlay.dataset.recentPlay);
+      if (recent[index]) {
+        state.pageSongs = recent;
+        playQueue(recent, index);
+      }
+      return;
+    }
+
     const createPlaylist = event.target.closest("[data-create-playlist]");
     if (createPlaylist) {
       openPlaylistModal();
@@ -962,6 +1016,7 @@
       const index = Number(answer) - 1;
       if (state.localPlaylists[index]) {
         addTrackToLocalPlaylist(localAdd.dataset.localAdd, state.localPlaylists[index].id);
+        renderLocalPage();
       }
       return;
     }
@@ -1499,14 +1554,54 @@
 
   function renderProfilePage(data, playlists) {
     state.favoritesPlaylists = playlists || [];
+    state.profileData = data;
     const profile = data.profile || {};
     const sub = data.subcount || {};
+    const tab = state.profileTab || "overview";
+    const tabContent =
+      tab === "playlists"
+        ? `<div class="section-head"><div><h2>我的歌单</h2><p>创建和收藏的歌单</p></div><button class="section-more" data-create-playlist type="button">+ 新建歌单</button></div>${renderOwnPlaylistList(playlists)}`
+        : tab === "favorites"
+          ? `<div class="center-grid">
+              <button class="center-card" data-nav="favorites" type="button"><span>${icon("star")}</span><strong>我的收藏</strong><small>${formatCount(sub.subPlaylistCount || 0)} 个歌单 · ${formatCount(sub.artistCount || 0)} 位歌手</small></button>
+              <button class="center-card" data-nav="liked" type="button"><span>${icon("heart")}</span><strong>喜欢的音乐</strong><small>收藏的单曲</small></button>
+              <button class="center-card" data-nav="recent" type="button"><span>${icon("clock")}</span><strong>最近播放</strong><small>本机播放记录</small></button>
+            </div>`
+          : tab === "account"
+            ? `<div class="settings-grid">
+                <section class="setting-card">
+                  <h3>账号</h3>
+                  <p>当前登录：${esc(profile.nickname || "网易云用户")}</p>
+                  <div class="setting-row"><span>用户 ID</span><code>${esc(profile.userId || "")}</code></div>
+                  <div class="setting-row"><span>Cookie 保存</span><span>${state.rememberLogin ? "30 天" : "本次会话"}</span></div>
+                  <div class="setting-row"><span>切换账号</span><button class="ghost-button" data-switch-account type="button">切换</button></div>
+                  <div class="setting-row"><span>退出登录</span><button class="ghost-button" data-settings-logout type="button">退出</button></div>
+                </section>
+                <section class="setting-card">
+                  <h3>更多</h3>
+                  <p>管理播放、外观与安装。</p>
+                  <div class="setting-row"><span>设置</span><button class="ghost-button" data-nav="settings" type="button">打开设置</button></div>
+                  <div class="setting-row"><span>播放队列</span><button class="ghost-button" data-nav="queue" type="button">查看队列</button></div>
+                  <div class="setting-row"><span>本地音乐</span><button class="ghost-button" data-nav="local" type="button">打开本地音乐</button></div>
+                </section>
+              </div>`
+            : `<div class="center-grid">
+                <button class="center-card" data-nav="favorites" type="button"><span>${icon("star")}</span><strong>我的收藏</strong><small>${formatCount(sub.subPlaylistCount || 0)} 个歌单 · ${formatCount(sub.artistCount || 0)} 位歌手</small></button>
+                <button class="center-card" data-nav="liked" type="button"><span>${icon("heart")}</span><strong>喜欢的音乐</strong><small>收藏的单曲</small></button>
+                <button class="center-card" data-nav="cloud" type="button"><span>${icon("cloud")}</span><strong>音乐云盘</strong><small>上传与转存</small></button>
+                <button class="center-card" data-nav="local" type="button"><span>${icon("folder")}</span><strong>本地音乐</strong><small>离线播放</small></button>
+                <button class="center-card" data-nav="queue" type="button"><span>${icon("list")}</span><strong>播放队列</strong><small>${state.queue.length} 首待播放</small></button>
+                <button class="center-card" data-nav="settings" type="button"><span>${icon("settings")}</span><strong>设置</strong><small>主题、音质、PWA</small></button>
+              </div>
+              <div class="section-head"><div><h2>最近播放</h2><p>继续上次的音乐</p></div><button class="section-more" data-nav="recent" type="button">全部记录</button></div>
+              ${renderRecentPreview()}`;
+
     els.page.innerHTML = `
       <div class="page-inner">
         <div class="profile-hero">
           <span class="profile-avatar"><img src="${esc(imgUrl(profile.avatarUrl, 200))}" alt="" /></span>
           <div class="profile-copy">
-            <p class="eyebrow">MY PROFILE</p>
+            <p class="eyebrow">PERSONAL CENTER</p>
             <h1>${esc(profile.nickname || "网易云用户")}</h1>
             <p>${esc(profile.signature || "用音乐记录此刻。")}</p>
             <div class="profile-stats">
@@ -1517,19 +1612,38 @@
             </div>
             <div class="profile-links">
               <button data-nav="favorites" type="button">${icon("star")}我的收藏</button>
+              <button data-nav="local" type="button">${icon("folder")}本地音乐</button>
               <button data-nav="cloud" type="button">${icon("cloud")}音乐云盘</button>
-              <button data-nav="queue" type="button">${icon("list")}播放队列</button>
               <button data-nav="settings" type="button">${icon("settings")}设置</button>
             </div>
           </div>
         </div>
 
-        <div class="section-head">
-          <div><h2>我的歌单</h2><p>创建和收藏的歌单</p></div>
-          <button class="section-more" data-create-playlist type="button">+ 新建歌单</button>
+        <div class="profile-tabs">
+          <button class="${tab === "overview" ? "active" : ""}" data-profile-tab="overview" type="button">概览</button>
+          <button class="${tab === "playlists" ? "active" : ""}" data-profile-tab="playlists" type="button">我的歌单</button>
+          <button class="${tab === "favorites" ? "active" : ""}" data-profile-tab="favorites" type="button">收藏</button>
+          <button class="${tab === "account" ? "active" : ""}" data-profile-tab="account" type="button">账号</button>
         </div>
-        ${renderOwnPlaylistList(playlists)}
+        ${tabContent}
       </div>`;
+  }
+
+  function renderRecentPreview() {
+    const recent = getRecent().slice(0, 6);
+    if (!recent.length) {
+      return renderInlineEmpty("还没有播放记录", "播放过的歌曲会出现在这里。");
+    }
+    return `<div class="center-recent-list">${recent
+      .map(
+        (song, index) => `
+        <button class="center-recent-row" data-recent-play="${index}" type="button">
+          <span class="parse-track-cover"><img src="${esc(imgUrl(song.cover, 80))}" alt="" loading="lazy" /></span>
+          <span class="parse-track-copy"><strong>${esc(song.name)}</strong><small>${esc(song.artistText)}</small></span>
+          <span>${formatTime((song.duration || 0) / 1000)}</span>
+        </button>`
+      )
+      .join("")}</div>`;
   }
 
   function renderOwnPlaylistList(items) {
@@ -1609,7 +1723,9 @@
                   </div>`
                 )
                 .join("")}</div>`
-            : renderInlineEmpty("云盘还是空的", "上传第一首歌曲，或从音质解析页一键转存。")
+            : state.cloudLoading
+              ? '<div class="loading-state"><span class="spinner"></span><span>云盘同步中，首次加载可能需要 20 秒…</span></div>'
+              : renderInlineEmpty("云盘还是空的", "上传第一首歌曲，或从音质解析页一键转存。")
         }
       </div>`;
   }
@@ -1927,6 +2043,24 @@
     return { text: "不可用", label: "不可用" };
   }
 
+  function onPlayerMoreAction(event) {
+    const action = event.target.closest("[data-player-action]")?.dataset.playerAction;
+    if (!action) return;
+    els.playerMoreMenu.hidden = true;
+    if (action === "parse") oneClickParseCurrent();
+    else if (action === "comments") {
+      if (state.current) openComments(state.current);
+      else showToast("先播放一首歌");
+    } else if (action === "mv") {
+      if (state.current?.mvid) openMv(state.current.mvid);
+      else showToast("当前歌曲没有 MV");
+    } else if (action === "desktop-lyrics") {
+      openDesktopLyrics();
+    } else if (action === "sleep") {
+      cycleSleepTimer();
+    }
+  }
+
   function oneClickParseCurrent() {
     if (!state.current?.id) {
       showToast("先播放一首歌再一键解析");
@@ -2138,7 +2272,7 @@
     const resolved =
       state.theme === "auto" ? (prefersDark ? "dark" : "light") : state.theme;
     document.documentElement.dataset.theme = resolved;
-    document.documentElement.dataset.themeMode = state.theme;
+    document.documentElement.dataset.themePreference = state.theme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", resolved === "light" ? "#f3f5fa" : "#111722");
   }
@@ -2210,6 +2344,10 @@
     if (!ctx) return;
 
     const draw = () => {
+      if (els.nowPlaying.hidden) {
+        state.spectrumFrame = requestAnimationFrame(draw);
+        return;
+      }
       const width = canvas.width;
       const height = canvas.height;
       ctx.clearRect(0, 0, width, height);
@@ -2477,9 +2615,11 @@
     if (event.target.id === "cloudFile") {
       const file = event.target.files?.[0];
       if (file) await uploadCloudFile(file);
+      event.target.value = "";
     } else if (event.target.id === "localFile") {
       const files = Array.from(event.target.files || []);
       if (files.length) await addLocalFiles(files);
+      event.target.value = "";
     } else if (event.target.id === "settingsQuality") {
       setQuality(event.target.value);
       showToast("默认音质已更新");
@@ -2916,6 +3056,15 @@
     els.playerTitle.textContent = song.name || "未知歌曲";
     els.playerArtists.textContent = song.artistText || "未知歌手";
     if (els.mvBtn) els.mvBtn.hidden = !song.mvid;
+    if (els.playerMoreMv) els.playerMoreMv.hidden = !song.mvid;
+    const externalLink = els.playerMoreMenu.querySelector(
+      '[data-player-action="external"]'
+    );
+    if (externalLink) {
+      externalLink.href = song.local
+        ? "#/local"
+        : `https://music.163.com/#/song?id=${encodeURIComponent(song.id)}`;
+    }
     els.songLink.href = song.local
       ? "#/local"
       : `https://music.163.com/#/song?id=${encodeURIComponent(song.id)}`;
@@ -2936,6 +3085,7 @@
 
   function updateMvButton() {
     if (els.mvBtn) els.mvBtn.hidden = !state.current?.mvid;
+    if (els.playerMoreMv) els.playerMoreMv.hidden = !state.current?.mvid;
   }
 
   function renderNowPlaying(open = false) {
@@ -3123,6 +3273,10 @@
       els.sleepTimerBtn.title = "睡眠定时：关闭";
       els.sleepTimerBtn.setAttribute("aria-label", "睡眠定时：关闭");
     }
+    const menuLabel = els.playerMoreMenu?.querySelector(
+      '[data-player-action="sleep"] span'
+    );
+    if (menuLabel) menuLabel.textContent = "睡眠定时";
   }
 
   function cycleSleepTimer() {
@@ -3147,6 +3301,10 @@
     els.sleepTimerBtn.classList.add("is-active");
     els.sleepTimerBtn.title = `睡眠定时：${next} 分钟后暂停`;
     els.sleepTimerBtn.setAttribute("aria-label", `睡眠定时：${next} 分钟后暂停`);
+    const menuLabel = els.playerMoreMenu?.querySelector(
+      '[data-player-action="sleep"] span'
+    );
+    if (menuLabel) menuLabel.textContent = `${next} 分钟后暂停`;
     showToast(`睡眠定时：${next} 分钟后暂停`);
   }
 
@@ -3590,6 +3748,15 @@
     }
   }
 
+  function getCachedCloudSongs() {
+    try {
+      const value = JSON.parse(readPref("sy-cloud-cache", "[]"));
+      return Array.isArray(value) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+
   function getSearchHistory() {
     try {
       const value = JSON.parse(readPref("sy-search-history", "[]"));
@@ -3735,7 +3902,20 @@
   }
 
   function setUser(profile) {
+    const previousUserId = readPref("sy-user-id", "");
     state.user = profile || null;
+    if (profile) {
+      const nextUserId = String(profile.userId || "");
+      if (previousUserId && previousUserId !== nextUserId) {
+        state.cloudSongs = [];
+        try {
+          localStorage.removeItem("sy-cloud-cache");
+        } catch {
+          /* ignore */
+        }
+      }
+      if (nextUserId) writePref("sy-user-id", nextUserId);
+    }
     if (!profile) {
       setGuest();
       return;
@@ -3772,6 +3952,13 @@
   function setGuest() {
     state.user = null;
     state.likedIds.clear();
+    state.cloudSongs = [];
+    try {
+      localStorage.removeItem("sy-cloud-cache");
+      localStorage.removeItem("sy-user-id");
+    } catch {
+      /* ignore */
+    }
     els.loginBtn.hidden = false;
     els.topUser.hidden = true;
     els.sidebarLogin.hidden = false;

@@ -107,6 +107,11 @@
         <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
         <path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
       </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+        <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+        <circle cx="19" cy="12" r="1.4" fill="currentColor" />
+      </symbol>
       <symbol id="i-heart" viewBox="0 0 24 24">
         <path d="M12 20s-7.5-4.6-7.5-9.5A4.5 4.5 0 0 1 12 7.2a4.5 4.5 0 0 1 7.5 3.3C19.5 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
       </symbol>
@@ -255,7 +260,7 @@
               <svg><use href="#i-list" /></svg><span>播放队列</span>
             </button>
             <button class="nav-item" data-route="profile" type="button">
-              <svg><use href="#i-user" /></svg><span>个人主页</span>
+              <svg><use href="#i-user" /></svg><span>个人中心</span>
             </button>
             <button class="nav-item" data-route="settings" type="button">
               <svg><use href="#i-settings" /></svg><span>设置</span>
@@ -320,7 +325,7 @@
                 </div>
               </div>
               <div class="account-menu-actions">
-                <button id="accountProfileBtn" type="button"><svg><use href="#i-user" /></svg><span>个人主页</span></button>
+                <button id="accountProfileBtn" type="button"><svg><use href="#i-user" /></svg><span>个人中心</span></button>
                 <button id="accountSettingsBtn" type="button"><svg><use href="#i-settings" /></svg><span>设置</span></button>
                 <button id="switchAccountBtn" type="button"><svg><use href="#i-switch" /></svg><span>切换账号</span></button>
                 <button id="accountLogoutBtn" type="button"><svg><use href="#i-logout" /></svg><span>退出登录</span></button>
@@ -374,28 +379,40 @@
         </label>
         <button class="icon-button" id="muteBtn" type="button" aria-label="静音"><svg><use href="#i-volume" /></svg></button>
         <input class="volume-range" id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="音量" />
-        <button class="icon-button" id="mvBtn" type="button" aria-label="播放 MV" title="播放 MV" hidden>
+        <button class="icon-button player-extra-source" id="mvBtn" type="button" aria-label="播放 MV" title="播放 MV" hidden>
           <svg><use href="#i-video" /></svg>
         </button>
-        <button class="icon-button" id="desktopLyricsBtn" type="button" aria-label="桌面歌词" title="桌面歌词">
+        <button class="icon-button player-extra-source" id="desktopLyricsBtn" type="button" aria-label="桌面歌词" title="桌面歌词">
           <svg><use href="#i-monitor" /></svg>
         </button>
-        <button class="icon-button" id="commentsBtn" type="button" aria-label="查看评论" title="查看评论">
+        <button class="icon-button player-extra-source" id="commentsBtn" type="button" aria-label="查看评论" title="查看评论">
           <svg><use href="#i-comment" /></svg>
         </button>
-        <button class="icon-button one-click-parse" id="oneClickParseBtn" type="button" aria-label="一键解析当前歌曲" title="一键解析当前歌曲">
+        <button class="icon-button player-extra-source one-click-parse" id="oneClickParseBtn" type="button" aria-label="一键解析当前歌曲" title="一键解析当前歌曲">
           <svg><use href="#i-wave" /></svg>
         </button>
-        <button class="icon-button" id="sleepTimerBtn" type="button" aria-label="睡眠定时" title="睡眠定时：关闭">
+        <button class="icon-button player-extra-source" id="sleepTimerBtn" type="button" aria-label="睡眠定时" title="睡眠定时：关闭">
           <svg><use href="#i-clock" /></svg>
         </button>
         <button class="icon-button" id="queueBtn" type="button" aria-label="播放队列"><svg><use href="#i-list" /></svg></button>
         <button class="icon-button" id="lyricsBtn" type="button" aria-label="歌词页面"><svg><use href="#i-lyrics" /></svg></button>
-        <a class="icon-button" id="songLink" href="https://music.163.com" target="_blank" rel="noreferrer" aria-label="在网易云打开">
+        <button class="icon-button" id="playerMoreBtn" type="button" aria-label="更多播放操作" title="更多">
+          <svg><use href="#i-more" /></svg>
+        </button>
+        <a class="icon-button player-extra-source" id="songLink" href="https://music.163.com" target="_blank" rel="noreferrer" aria-label="在网易云打开">
           <svg><use href="#i-external" /></svg>
         </a>
       </div>
     </footer>
+
+    <div class="player-more-menu" id="playerMoreMenu" hidden>
+      <button data-player-action="parse" type="button"><svg><use href="#i-wave" /></svg><span>一键解析</span></button>
+      <button data-player-action="comments" type="button"><svg><use href="#i-comment" /></svg><span>查看评论</span></button>
+      <button data-player-action="mv" id="playerMoreMv" type="button" hidden><svg><use href="#i-video" /></svg><span>播放 MV</span></button>
+      <button data-player-action="desktop-lyrics" type="button"><svg><use href="#i-monitor" /></svg><span>桌面歌词</span></button>
+      <button data-player-action="sleep" type="button"><svg><use href="#i-clock" /></svg><span>睡眠定时</span></button>
+      <a data-player-action="external" href="https://music.163.com" target="_blank" rel="noreferrer"><svg><use href="#i-external" /></svg><span>在网易云打开</span></a>
+    </div>
 
     <aside class="queue-drawer" id="queueDrawer" hidden>
       <header>
