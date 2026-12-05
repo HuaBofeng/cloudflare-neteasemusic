@@ -1,13 +1,17 @@
-const CACHE = "shengyu-v1";
+const CACHE = "shengyu-v3";
 const SHELL = [
   "/",
   "/index.html",
   "/assets/app.js",
   "/assets/styles.css",
+  "/assets/redesign.css",
+  "/assets/qrcode.js",
   "/assets/favicon.svg",
   "/assets/icon-192.png",
   "/assets/icon-512.png",
-  "/manifest.webmanifest"
+  "/manifest.webmanifest",
+  "/api-catalog.json",
+  "/api-map.json"
 ];
 
 self.addEventListener("install", (event) => {
@@ -47,18 +51,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // 静态资源使用 network-first，保证部署后立即拿到新版本；离线时回退缓存。
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });

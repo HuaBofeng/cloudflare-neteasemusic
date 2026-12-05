@@ -1,170 +1,143 @@
-# 声屿 · Cloudflare Workers 网易云音乐客户端
+# 声屿 · 网易云音乐网页客户端
 
-一个部署在 **Cloudflare Workers** 的网易云音乐网页客户端。界面按 [SPlayer](https://github.com/SPlayer-Dev/SPlayer) 的桌面客户端布局重做：左侧导航、推荐歌单、底部播放器、全屏歌词页、音质解析和登录弹窗。
+> 一个部署在 **Cloudflare Workers** 的网易云音乐网页客户端。  
+> 自包含后端、无需外部 API 服务、PC / 手机双端适配，支持歌单管理、音乐云盘、8 档音质解析、批量下载与 423 个网易云接口调试。
 
-后端不直接实现网易云加密，而是通过 `NETEASE_API_BASE` 环境变量对接已部署的 [NeteaseCloudMusicApi](https://docs-neteasecloudmusicapi.focalors.ltd/#/)。
-
-> **声屿 = 第三方网易云播放器 + 8 档音质解析器 + Cloudflare Workers 一键部署。**  
-> 同一个网页里完成：听歌、看歌词、切账号、解析母带/无损、复制直链、下载音频。
-
-## 核心亮点
-
-- **Cloudflare Workers 一体化**：静态页面和 `/api/*` 在同一个 Worker，不需要服务器、不需要数据库。
-- **网易云解析 + 播放器结合**：播放器负责听歌，解析模块负责查看真实音质、直链和下载；两边共享登录态。
-- **一键部署**：配置 3 个 GitHub Secrets 后，推送到 `main` 自动部署；本地也可以用一条命令部署。
-- **完整第三方客户端体验**：搜索、歌单、每日推荐、排行榜、喜欢、最近播放、歌词、队列、播放模式、账号切换。
-- **8 档音质**：母带、Hi-Res、无损、空间音频、沉浸环绕声、极高、较高、标准。
-
-## Cloudflare 一键部署
-
-推荐使用 GitHub Actions：
-
-1. 把仓库推到 GitHub。
-2. 在 **Settings → Secrets and variables → Actions** 添加：
-
-   | Secret | 说明 |
-   | --- | --- |
-   | `CLOUDFLARE_API_TOKEN` | Cloudflare API Token |
-   | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID |
-   | `NETEASE_API_BASE` | NeteaseCloudMusicApi 地址 |
-
-3. 推送到 `main`，或手动运行 **Deploy to Cloudflare Workers**。
-
-工作流文件：[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)。
-
-本地一键部署：
-
-```bash
-cd netease-cloudflare
-npm install
-npx wrangler login
-npx wrangler secret put NETEASE_API_BASE
-npx wrangler deploy
-```
-
-详细步骤见 [DEPLOY.md](DEPLOY.md)，开发说明见 [DEVELOPMENT.md](DEVELOPMENT.md)，功能检查结果见 [TESTING.md](TESTING.md)。
+**在线体验：** <https://music.blueni.dpdns.org>  
+**备用地址：** <https://music.blue-ni.eu.cc> · <https://shengyu-cloudflare.hua-lanni.workers.dev>
 
 ![首页](docs/home.png)
 
-![音质解析](docs/parse-result.png)
+> 截图为登录后的功能演示。实际首次打开是游客模式，请点击右上角「登录」；本站不会预置任何人的 Cookie。
 
-![歌单解析](docs/parse-playlist.png)
+## 这是什么
 
-![全屏播放与歌词](docs/now-playing.png)
+声屿不是简单的播放器 Demo，而是一套尽量接近网易云音乐 App 的网页替代方案：
 
-![登录窗口](docs/login.png)
+- **一个 Worker 就是全部后端**：直接在 Worker 内调用网易云官方 `/api/*` 接口，不再依赖 `NETEASE_API_BASE` 或第三方 API 服务。
+- **完整的账号体系**：Cookie、扫码、手机验证码、密码登录；登录态保存在 `HttpOnly` Cookie 中。
+- **歌单真的能改**：新建、改名、改简介、改标签、换封面、收藏 / 取消收藏、加歌、删歌、批量操作。
+- **不是只能看**：播放、进度恢复、下一首播放、队列、歌词、MV、评论、云盘上传下载、云盘歌曲纠正。
+- **音质解析可批量**：先选音质，再解析；单曲 8 档、歌单批量，一键批量下载。
+- **API 全目录**：内置 NeteaseCloudMusicApi 文档的 423 个接口目录和调试台。
 
-![搜索结果](docs/search.png)
+## 功能总览
 
-![移动端布局](docs/mobile.png)
+### 发现与推荐
 
-## 功能
-
-### 在线音乐
-
-- 个性推荐首页
-- 推荐歌单
-- 发现音乐
-- 每日推荐（需登录）
-- 排行榜
-- 新歌速递
+- 个性推荐首页、推荐歌单、新歌速递、排行榜、新碟上架、热门歌手、推荐 MV
+- 每日推荐（登录后）
+- 私人漫游：连续拉取私人 FM，自动去重
+- 心动模式：以当前歌曲为种子，从你的歌单里生成推荐；接口失败时自动回退到相似歌曲
 
 ### 搜索
 
-- 单曲搜索
-- 歌单搜索
-- 歌手搜索
-- 歌手详情 + 热门歌曲
-- 歌单详情 + 全部歌曲
-- 专辑搜索与专辑详情
-- 最近搜索记录（本机保存，最多 8 条）
+- 7 种搜索类型：单曲 / 歌单 / 歌手 / 专辑 / MV / 用户 / 电台
+- 搜索历史（本机保存，可清空）
+- 实时搜索建议下拉、热门搜索
+- 所有类型均支持「加载更多」，直到结果全部加载
 
-### 我的音乐
+![搜索](docs/search.png)
 
-- 喜欢的音乐（需登录）
-- 最近播放（本机 LocalStorage）
-- 登录后读取网易云创建/收藏歌单
-- 侧边栏歌单快捷入口
-- 我的收藏：收藏歌单 / 关注歌手
-- 个人中心：头像、统计、概览、我的歌单、收藏、账号
-- 设置：主题、音质、渐入渐出、PWA
-- 新建歌单、编辑歌单
-- 右键添加歌曲到歌单
-- 顶部账号菜单：切换账号、退出登录
+### 歌单
+
+- 歌单详情、分页加载（100 首 / 页，可一直加载到最后一首）
+- **编辑歌单**：名称、简介、标签、封面、公开 / 私密
+- **删除歌单**（仅自己的普通歌单）
+- **收藏 / 取消收藏**歌单
+- **添加歌曲到歌单**：右键菜单 / 批量选择 / 新建歌单并自动加入
+- **从歌单移除歌曲**：单首移除或批量移除
+- 批量选择、批量下载、一键音质解析
+- 歌单评论、歌单标签、创建者信息
+
+![歌单](docs/playlist.png)
+
+### 歌曲与播放
+
+- 歌曲行展示 **VIP / 付费 / 试听 / 无版权 / 母带 / Hi-Res / SQ / HQ** 等状态
+- 歌曲详情弹窗：歌曲 ID、时长、最高音质、是否可播放、是否可下载、费用、8 档音质支持情况
+- 右键菜单：下一首播放、喜欢、加入歌单、查看歌手 / 专辑 / 评论、播放 MV、下载、解析、转存云盘、复制链接 / ID / 歌名、从歌单移除
+- 播放队列：切歌、移除、清空、**下一首播放**
+- 播放模式：列表循环 / 单曲循环 / 随机
+- 睡眠定时、音量记忆、渐入渐出、频谱
+- 快捷键：`Space` 播放 / 暂停、`Ctrl/Cmd + Space` 播放、`P` 全屏播放、`L` 队列、`M` 静音、`Alt + ←/→` 上一首 / 下一首、`/` 搜索、`Esc` 关闭弹窗
+- 全屏播放页：大封面、逐行歌词、翻译歌词、逐字歌词
+- 桌面歌词（Document PiP / 独立窗口）
+- **播放进度持久化**：队列、当前歌曲、播放位置、音量、音质、播放模式都会保存，下次打开自动恢复
+- Media Session 系统媒体控制
+
+![歌曲详情](docs/song-detail.png)
+
+![全屏播放](docs/now-playing.png)
 
 ### 音质解析 / 下载
 
-- 侧边栏「音质解析」模块
-- 播放器「一键解析当前歌曲」
-- 歌单详情「一键解析歌单」
-- 每首歌曲行内「一键解析」按钮
-- 歌曲右键菜单：一键解析、复制歌曲 ID、复制歌曲链接、复制歌名
-- 单曲解析：输入歌曲 ID 或链接，一次解析 8 个档位
-- 歌单解析：输入歌单 ID 或链接，读取前 500 首，逐首展开音质
-- 显示真实码率、格式、采样率、文件大小、试听/回落/不可用状态
-- 复制音频直链
-- Worker 流式转发下载，自动设置中文文件名
-- 解析结果一键转存音乐云盘
-- 母带 / Hi-Res / 无损 / 空间音频 / 沉浸环绕声 / 极高 / 较高 / 标准
+- **先选音质，再开始解析**
+- 单曲解析：一次请求 8 个档位，显示真实码率、格式、采样率、文件大小、试听 / 回落 / 不可用状态
+- 歌单解析：按所选音质批量解析当前页，逐首显示状态；支持继续加载下一页
+- **一键批量下载**：选中歌曲或全选，单次最多 50 首，逐首通过 Worker 流式转发
+- 每首歌可展开完整音质表，也可单独下载、复制直链、转存云盘
+- Worker 下载自动设置中文文件名，音频直链不暴露给第三方
+
+![音质解析](docs/parse-result.png)
+
+![下载音质](docs/download.png)
 
 ### 音乐云盘
 
-- 上传音频到网易云音乐云盘
-- 云盘歌曲播放
-- 云盘歌曲纠正
-- 云盘歌曲删除
-- 从解析页一键转存云盘
+- 上传本地音频到网易云云盘（自动读取 ID3 / FLAC 标签）
+- 云盘歌曲搜索（歌名、歌手、专辑、文件名）
+- 云盘歌曲播放、下载
+- **按 ID 纠正云盘歌曲**：支持直接填歌曲 ID，或搜索后点选目标歌曲
+- 删除云盘歌曲
+- 从解析结果一键转存云盘
+- 云盘列表分页加载
 
-### 本地音乐
+![音乐云盘](docs/cloud.png)
 
-- 本地音频文件导入
-- IndexedDB 持久化，刷新后仍保留
-- 本地离线播放
-- 本地歌单创建、分类与加入歌曲
-- 本地歌曲名 / 歌手 / 专辑 / 封面编辑
-- 不上传本地文件
+### 个人中心
 
-### 歌词 / MV / 评论
+- 头像、昵称、签名、等级、听歌数、关注 / 粉丝、歌单数
+- **修改资料**：昵称、签名、性别、生日
+- **更换头像**（上传到网易云）
+- 我的歌单、收藏歌单、关注歌手、最近播放、播放队列
+- 账号切换、退出登录
 
-- 逐字歌词（YRC）与逐词高亮
-- 歌词滚动与翻译
-- 桌面歌词（Document Picture-in-Picture 或弹窗）
-- MV 弹窗播放
-- 歌曲评论列表与发表评论
-- 歌单评论
+### 评论 / MV / 本地音乐
 
-### 外观 / PWA
+- 歌曲 / 歌单 / 专辑 / MV 评论，分页加载
+- 发表评论
+- MV 页面播放与 MV 弹窗
+- 本地音频导入、IndexedDB 持久化、离线播放、本地歌单、本地信息编辑
+- PWA 安装、Light / Dark / Auto 主题、封面主题色、Service Worker 离线壳
 
-- Light / Dark / Auto 主题
-- 封面主题色自适应
-- 全屏播放页封面着色
-- 音乐频谱显示
-- 音乐渐入渐出
-- PWA manifest + Service Worker
+### API 控制台
 
-### 播放
+- 覆盖 NeteaseCloudMusicApi 文档 **423 个接口 / 27 个分类**
+- 搜索接口、按分类筛选
+- 自动填充参数模板，可编辑上游路径与 JSON 参数
+- 直接使用当前登录态调用，返回原始 JSON
+- 涉及登录凭据的接口默认屏蔽
 
-- 在线试听
-- 5 档音质：标准 / 较高 / 极高 / 无损 / Hi-Res
-- 显示实际码率、格式、试听片段、回落状态
-- 上一首 / 下一首
-- 播放模式：列表循环 / 单曲循环 / 随机播放
-- 播放队列抽屉：切歌、移除单曲、清空队列
-- 睡眠定时：15 / 30 / 60 分钟
-- 全屏播放页：大封面 + 同步滚动歌词
-- 音量、进度、Media Session
-- 喜欢/取消喜欢歌曲
+![API 控制台](docs/api.png)
 
-### 登录
+![私人漫游](docs/fm.png)
 
-- 扫码登录
-- 手机号 + 短信验证码
-- 手机号/邮箱 + 密码
-- Cookie 登录
-- 保存登录 Cookie（30 天免登录）/ 仅本次会话
-- 切换账号
-- 退出登录
-- 登录后自动重新解析当前歌曲，应用账号音质权限
+![登录](docs/login.png)
+
+![移动端](docs/mobile.png)
+
+![移动端全部功能抽屉](docs/mobile-menu.png)
+
+![移动端歌曲操作面板](docs/mobile-actions.png)
+
+### 移动端
+
+- 底部 Tabbar：推荐 / 发现 / 漫游 / 搜索 / 我的
+- 顶部「全部功能」抽屉：16 个页面入口全部可达
+- 迷你播放器：上一首、播放/暂停、下一首、队列、更多
+- 歌曲行「更多」按钮：打开 15 项底部操作面板
+- 全屏播放、歌词、音质选择、云盘、歌单编辑、解析、API 控制台等全部保留操作按钮
 
 ## 架构
 
@@ -172,271 +145,258 @@ npx wrangler deploy
 浏览器
   │
   ├── Cloudflare Workers Static Assets
-  │     index.html / assets
+  │     index.html / redesign.css / app.js / qrcode.js
   │
   └── Worker /api/*
         │
-        └── NETEASE_API_BASE（NeteaseCloudMusicApi）
-                │
-                └── music.163.com
+        ├── Session Cookie（HttpOnly）
+        ├── src/ncm.js —— 网易云直连、Cookie 补全、数据归一化
+        └── music.163.com / interface.music.163.com
 ```
 
-- 页面和 API 在同一个 Worker 中，无跨域问题。
-- 登录 Cookie 保存在本站 `HttpOnly` Cookie 中，前端无法读取。
-- 请求歌曲/歌单/搜索时，Worker 从 Session Cookie 解出网易云 Cookie，作为 `Cookie` 请求头转发给 API 服务。
+关键设计：
 
-## 部署到 Cloudflare Workers
+- 所有请求由 Worker 直接发往网易云官方接口，不再需要部署 NeteaseCloudMusicApi。
+- 网易云 Cookie 只存在 Worker 的 `HttpOnly` Session Cookie 中，前端 JS 读不到；本项目默认**不预置**账号 Cookie，访问者需要自己登录。
+- 所有歌曲、歌单、歌手、专辑、评论数据都会归一化成统一结构，前端只处理一种格式。
+- 歌单分页通过 `trackIds + 歌曲详情分批` 实现，不再受 1000 首限制。
+- 音频下载由 Worker 流式转发，支持 `Range`，自动生成中文文件名。
+- 播放状态保存在 `localStorage`，刷新 / 重新打开后恢复。
 
-### 1. 准备 NeteaseCloudMusicApi
+## 快速部署
 
-按官方文档部署一个 NeteaseCloudMusicApi 实例，得到：
+### 方式一：Cloudflare 网页导入 GitHub 仓库（推荐）
 
-```text
-https://your-netease-api.vercel.app
-```
+这是最接近「在 Cloudflare 网页上手动选择 GitHub 仓库」的部署方式，不需要本地安装 Wrangler。
 
-### 2. 安装依赖
+1. 把本项目推送到 GitHub 仓库（例如 `your-name/shengyu-cloudflare`）。
+2. 打开 Cloudflare Dashboard → **Workers & Pages** → **Create application** → **Workers** → **Connect to Git**（不同控制台版本可能显示为 **Import a repository**）。
+3. 授权 Cloudflare 访问 GitHub，选择仓库和分支。
+4. 构建设置填写：
+
+   | 配置项 | 值 |
+   | --- | --- |
+   | Root directory | 仓库根目录（若项目在子目录，填写 `netease-cloudflare`） |
+   | Build command | `npm install` |
+   | Deploy command | `npx wrangler deploy` |
+
+   也可以使用 pnpm：
+
+   ```bash
+   corepack enable && pnpm install --frozen-lockfile
+   ```
+
+   构建命令和部署命令分别填写。
+
+5. 在 **Variables and Secrets** 添加：
+
+   | 变量 | 必填 | 说明 |
+   | --- | --- | --- |
+   | `NCM_COOKIE` | 否 | 仅私有部署可选。公开部署建议留空，让访客自己登录，避免账号被他人使用 |
+   | `ACCESS_PASSWORD` | 否 | 给整站加一个 HTTP Basic 访问密码，公开部署建议设置 |
+
+6. 点击 **Deploy**。Cloudflare 会自动执行 `npm install` 和 `npx wrangler deploy`，并在 `*.workers.dev` 分配地址。
+7. 如需自定义域名：Workers → 你的 Worker → Settings → Domains & Routes → Add custom domain。
+
+> GitHub 授权弹窗必须由仓库所有者本人在 Cloudflare 控制台完成，无法通过 API 代替。
+
+详细图文步骤见 [DEPLOY.md](DEPLOY.md)。
+
+### 方式二：Wrangler 命令行部署
 
 ```bash
 cd netease-cloudflare
 npm install
-```
-
-### 3. 登录 Cloudflare
-
-```bash
 npx wrangler login
-```
-
-浏览器会打开 Cloudflare 授权页。
-
-### 4. 配置 API 地址
-
-推荐用 secret 保存：
-
-```bash
-npx wrangler secret put NETEASE_API_BASE
-# 输入 https://your-netease-api.vercel.app
-```
-
-也可以在 Cloudflare Dashboard：
-
-**Workers & Pages → shengyu-cloudflare → Settings → Variables and Secrets**
-
-添加：
-
-```text
-NETEASE_API_BASE=https://your-netease-api.vercel.app
-```
-
-### 5. 部署
-
-```bash
+npx wrangler secret put NCM_COOKIE   # 可选，粘贴 MUSIC_U=...
 npx wrangler deploy
 ```
 
-终端会输出：
+输出示例：
 
 ```text
 https://shengyu-cloudflare.<your-subdomain>.workers.dev
 ```
 
-打开即可使用。
+### 方式三：GitHub Actions
 
-### 通过 GitHub 自动部署
+仓库已包含 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)。在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 添加：
 
-Cloudflare 支持 Workers Builds：
+| Secret | 说明 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API Token，需要 Workers Scripts:Edit 权限 |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID |
+| `NCM_COOKIE` | 可选，网易云 Cookie |
 
-1. 把项目推送到 GitHub。
-2. Cloudflare Dashboard → Workers & Pages → Create → Connect to Git。
-3. Build command：`npm install`
-4. Deploy command：`npx wrangler deploy`
-5. 配置 `NETEASE_API_BASE` 环境变量。
-6. 保存并部署。
+推送到 `main` 或手动运行 **Deploy to Cloudflare Workers** 即可。
 
-详细步骤见 [DEPLOY.md](DEPLOY.md)。
+## 登录与 Cookie
 
-## 本地开发
+### 打开网页后登录
 
-复制环境变量模板：
+本站**不会预置任何人的账号 Cookie**。首次打开以游客身份进入，点击右上角「登录」或移动端菜单里的「登录 / 切换账号」，选择：
 
-```bash
-cp .dev.vars.example .dev.vars
-```
+1. **扫码登录**：用网易云音乐 App 扫描二维码。
+2. **手机验证码**：手机号 + 短信验证码。
+3. **密码登录**：手机号 / 邮箱 + 密码。
+4. **Cookie 登录**：在 [music.163.com](https://music.163.com) 登录后复制 Cookie，至少包含 `MUSIC_U`。
 
-Windows：
+也可以只粘贴 `MUSIC_U` 的值，Worker 会自动补全成合法 Cookie。
 
-```powershell
-Copy-Item .dev.vars.example .dev.vars
-```
+登录成功后，Worker 只会把网易云 Cookie 编码进当前浏览器自己的 `HttpOnly` Session Cookie，其他访客看不到、也用不了。退出登录会清除 Session。
 
-编辑 `.dev.vars`：
+### 私有部署才考虑预置 Cookie
 
-```text
-NETEASE_API_BASE=http://127.0.0.1:4000
-```
-
-启动：
+如果你只在自己电脑 / 私人网络使用，可以通过 `NCM_COOKIE` 预置账号，省去每次登录：
 
 ```bash
-npm run dev
+npx wrangler secret put NCM_COOKIE
 ```
 
-默认地址：<http://localhost:8787>。
-
-如果暂时没有 API 服务，页面可以打开，但登录、推荐、搜索等接口会提示未配置。Worker 本身不携带任何网易云密钥。
+但请注意：预置后**任何拿到站点地址的人都能以该账号操作**。公开部署请勿设置 `NCM_COOKIE`，并建议设置 `ACCESS_PASSWORD`。
 
 ## 环境变量
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
-| `NETEASE_API_BASE` | 是 | NeteaseCloudMusicApi 根地址，例如 `https://api.example.com` |
+| `NCM_COOKIE` | 否 | 仅私有部署可选；公开部署请留空 |
+| `ACCESS_PASSWORD` | 否 | 整站 HTTP Basic 访问密码；设置后浏览器会弹窗要求输入 |
 
-本地放在 `.dev.vars`，线上用 `wrangler secret` 或 Dashboard 变量。
-
-## API
-
-| 接口 | 说明 |
-| --- | --- |
-| `GET /api/health` | 存活检查 |
-| `GET /api/home` | 首页推荐 + 新歌 + 榜单 |
-| `GET /api/search?q=&type=1` | 搜索：1 单曲 / 1000 歌单 / 100 歌手 |
-| `GET /api/song?id=&level=` | 歌曲详情 + 音质链接 |
-| `GET /api/lyric?id=` | 歌词 |
-| `GET /api/playlist?id=` | 歌单详情 + 歌曲 |
-| `GET /api/parse/song?id=` | 单曲 8 档音质解析 |
-| `GET /api/parse/playlist?id=` | 歌单歌曲列表（最多 500 首） |
-| `GET /api/download?id=&level=` | 流式下载音频 |
-| `GET /api/toplist` | 排行榜 |
-| `GET /api/daily` | 每日推荐（登录） |
-| `GET /api/liked` | 喜欢的音乐（登录） |
-| `GET /api/user/playlists` | 我的歌单（登录） |
-| `POST /api/like` | 喜欢/取消喜欢（登录） |
-| `GET /api/artist?id=` | 歌手详情 + 热门歌曲 |
-| `GET /api/album?id=` | 专辑详情 + 歌曲 |
-| `GET /api/artist/sublist` | 关注歌手列表 |
-| `POST /api/artist/subscribe` | 收藏/取消收藏歌手 |
-| `POST /api/playlist/create` | 新建歌单 |
-| `POST /api/playlist/update` | 编辑歌单 |
-| `POST /api/playlist/tracks` | 添加/移除歌单歌曲 |
-| `POST /api/playlist/subscribe` | 收藏/取消收藏歌单 |
-| `GET /api/user/profile` | 个人中心与统计 |
-| `GET /api/cloud/songs` | 云盘歌曲 |
-| `POST /api/cloud/upload` | 上传云盘歌曲 |
-| `POST /api/cloud/import` | 解析歌曲转存云盘 |
-| `POST /api/cloud/match` | 云盘歌曲纠正 |
-| `POST /api/cloud/delete` | 删除云盘歌曲 |
-| `GET /api/mv?id=` | MV 详情与播放地址 |
-| `GET /api/comments?id=` | 评论列表 |
-| `POST /api/comment` | 发表评论 |
-| `GET /api/auth/config` | 登录服务配置状态 |
-| `GET /api/auth/session` | 当前用户 |
-| `POST /api/auth/cookie` | Cookie 登录 |
-| `GET /api/auth/qr-start` | 二维码 |
-| `GET /api/auth/qr-check?key=` | 扫码状态轮询 |
-| `POST /api/auth/captcha` | 发送验证码 |
-| `POST /api/auth/login-phone` | 验证码登录 |
-| `POST /api/auth/login-password` | 密码登录 |
-| `POST /api/auth/logout` | 退出登录 |
-
-音质参数：
-
-- 播放器：`standard | higher | exhigh | lossless | hires`
-- 解析模块：`jymaster | hires | lossless | sky | jyeffect | exhigh | higher | standard`
-
-`/api/parse/song` 会依次请求每个档位，并返回：
-
-- `available`：完整音频
-- `fallback`：接口回落到其他音质
-- `trial`：仅试听片段
-- `unavailable`：未解锁或接口未返回
-
-`/api/song` 的处理：
-
-- 优先请求 `/song/url/v1`；
-- 失败时退回 `/song/url`；
-- 目标音质返回试听时，会再尝试标准音质，优先返回完整音频；
-- 请求无损但接口返回 320k 时，`audio.fallback = true`；
-- 没有可用链接时返回 `audio: null` 和 `audioError`。
-
-## 登录态
-
-登录成功后写入：
+本地开发放在 `.dev.vars`：
 
 ```text
-sy_cf_session
+NCM_COOKIE=MUSIC_U=your_value
+ACCESS_PASSWORD=your_password
 ```
 
-属性：
+`.dev.vars` 已加入 `.gitignore`，不会提交。
 
-- `HttpOnly`
-- `SameSite=Lax`
-- HTTPS 下 `Secure`
-- 30 天有效
+## 本地开发
 
-Cookie 内容是 Base64URL 编码的网易云 Cookie。前端 JavaScript 无法读取，只有 Worker 能解出并转发给 `NETEASE_API_BASE`。
+```bash
+cd netease-cloudflare
+npm install
+cp .dev.vars.example .dev.vars    # Windows: Copy-Item .dev.vars.example .dev.vars
+npm run dev
+```
 
-> 这是把网易云登录态托管在自己的 Worker 上，只建议个人可信环境使用。不要公开分享带有登录态的部署地址。
+打开 <http://localhost:8787>。
 
-## 目录结构
+如果 `wrangler dev` 在你的 Windows 环境因 workerd 运行时崩溃，可以：
+
+- 升级 Microsoft Visual C++ Redistributable；
+- 或直接部署到 Cloudflare 测试；
+- 或使用 `tools/` 下的 Node 测试脚本直接调用 Worker 处理函数（见 [DEVELOPMENT.md](DEVELOPMENT.md)）。
+
+## 项目结构
 
 ```text
 netease-cloudflare/
-├── .github/
-│   └── workflows/
-│       └── deploy.yml     # GitHub Actions 一键部署
-├── wrangler.jsonc
-├── package.json
-├── .dev.vars.example
-├── DEVELOPMENT.md         # 开发文档
-├── DEPLOY.md              # 部署教程
-├── TESTING.md             # 功能检查报告
-├── CHANGELOG.md
 ├── src/
-│   └── worker.js          # 路由、Session、登录、音质解析、下载、API 代理
+│   ├── worker.js          # 路由、Session、登录、歌单/云盘/解析/下载/API 控制台
+│   └── ncm.js             # 网易云直连、Cookie、归一化、MD5、音频标签解析
 ├── public/
-│   ├── index.html
+│   ├── index.html         # 应用壳、图标、弹窗
+│   ├── api-catalog.json   # 423 个接口目录
+│   ├── api-map.json       # 文档路径 → 上游路径映射
 │   ├── manifest.webmanifest
 │   ├── sw.js
 │   └── assets/
-│       ├── app.js         # SPlayer 风格 SPA + 解析 + 云盘 + 右键菜单
-│       ├── styles.css
-│       └── favicon.svg
-├── docs/
-│   ├── home.png
-│   ├── parse-result.png
-│   ├── parse-playlist.png
-│   ├── login.png
-│   ├── now-playing.png
-│   ├── search.png
-│   └── mobile.png
-└── README.md
+│       ├── app.js         # SPA、播放器、页面、交互
+│       ├── styles.css     # 基础样式
+│       ├── redesign.css   # 2026 视觉重构与响应式
+│       ├── qrcode.js      # 本地二维码生成
+│       └── favicon.svg / icon-192.png / icon-512.png
+├── docs/                  # 截图、接口目录
+├── tools/                 # 后端与 UI 自动化测试脚本
+├── wrangler.jsonc
+├── package.json
+├── README.md
+├── DEPLOY.md
+├── DEVELOPMENT.md
+└── TESTING.md
 ```
+
+## 主要 API
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/health` | 健康检查 |
+| `GET /api/home` | 首页：歌单、新歌、榜单、Banner、MV |
+| `GET /api/discover` | 发现页聚合 |
+| `GET /api/search?q=&type=&offset=&limit=` | 7 类搜索，支持分页 |
+| `GET /api/search/suggest?q=` | 搜索建议 |
+| `GET /api/search/hot` | 热搜 |
+| `GET /api/song?id=&level=` | 歌曲详情 + 音频 |
+| `GET /api/song/url?id=&level=` | 单独取音频 |
+| `GET /api/songs?ids=` | 批量歌曲详情 |
+| `GET /api/lyric?id=` | 歌词 / 翻译 / 逐字 |
+| `GET /api/playlist?id=&offset=&limit=` | 歌单分页 |
+| `POST /api/playlist/create` | 新建歌单 |
+| `POST /api/playlist/update` | 改名称 / 简介 / 标签 / 隐私 |
+| `POST /api/playlist/delete` | 删除歌单 |
+| `POST /api/playlist/tracks` | 加歌 / 删歌 |
+| `POST /api/playlist/subscribe` | 收藏 / 取消收藏 |
+| `POST /api/playlist/cover` | 上传歌单封面 |
+| `POST /api/playlist/order` | 歌单排序 |
+| `GET /api/artist?id=` | 歌手详情 + 热门 + 专辑 + MV |
+| `GET /api/album?id=` | 专辑详情 |
+| `GET /api/mv?id=` | MV 详情 + 播放地址 |
+| `GET /api/comments?type=&id=&offset=` | 评论分页 |
+| `POST /api/comment` | 发表评论 |
+| `GET /api/user` | 个人中心 |
+| `POST /api/user/update` | 修改昵称 / 签名 / 性别 / 生日 |
+| `POST /api/user/avatar` | 上传头像 |
+| `GET /api/user/playlists` | 我的歌单 |
+| `GET /api/liked` | 喜欢的音乐 |
+| `POST /api/like` | 喜欢 / 取消喜欢 |
+| `GET /api/daily` | 每日推荐 |
+| `GET /api/personal-fm` | 私人漫游 |
+| `GET /api/heart?start=&count=` | 心动模式 |
+| `GET /api/cloud/songs?q=&offset=&limit=` | 云盘列表 / 搜索 |
+| `POST /api/cloud/upload` | 上传云盘 |
+| `GET /api/cloud/download?id=` | 下载云盘歌曲 |
+| `POST /api/cloud/match` | 纠正云盘歌曲 |
+| `POST /api/cloud/delete` | 删除云盘歌曲 |
+| `POST /api/cloud/import` | 解析结果转存云盘 |
+| `GET /api/parse/song?id=` | 单曲 8 档解析 |
+| `GET /api/parse/playlist?id=&level=&offset=` | 歌单批量解析 |
+| `POST /api/parse/batch` | 批量解析指定歌曲 |
+| `GET /api/download?id=&level=` | 流式下载 |
+| `POST /api/ncm` | API 控制台通用调用 |
+| `GET/POST /api/auth/*` | 登录、扫码、验证码、会话 |
+
+完整路由见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 已知限制
 
-- 依赖 `NETEASE_API_BASE`；未配置时页面可打开，但数据/登录不可用。
-- 未登录或非会员账号，付费/会员歌曲可能只能试听或不可用。
-- 音频直链约 20 分钟失效。
-- 下载通过 Worker 流式转发，会消耗 Worker 请求与流量；Cloudflare 免费套餐有每日额度，批量下载大文件请留意。
-- 扫码/验证码接口受网易云风控影响，失败时请稍后重试或使用 Cookie 登录。
-- Cloudflare 节点位置可能影响部分歌曲的地区版权；与 API 服务部署区域也有关。
-- 本项目不绕过会员、付费或版权限制。
+- 未登录 / 非会员账号，部分 VIP / 付费 / 独家歌曲只能试听或不可用；解析结果会如实标注。
+- 音频直链约 20 分钟失效；Worker 会在每次播放 / 下载时重新获取。
+- 云盘上传单文件建议不超过 85MB（Cloudflare Worker 请求体与内存限制）。
+- 批量下载单次最多 50 首，浏览器可能拦截多文件下载，需要允许。
+- 网易云接口可能触发风控；登录失败时请稍后重试或改用 Cookie 登录。
+- Cloudflare 免费套餐有每日请求数限制，大量批量解析 / 下载请留意额度。
+- 本项目不绕过会员、付费或版权限制，仅作为网页客户端与接口学习项目。
+- 与 SPlayer 桌面端相比，浏览器无法实现系统级桌面歌词、无感扫描本地目录、原生媒体控件扩展等能力。
 
-### 与 SPlayer 桌面版的差异
+## 测试
 
-SPlayer 是 Electron 桌面应用，部分能力在浏览器中有边界：
+测试前需要提供登录 Cookie（`NCM_COOKIE` 环境变量，或仓库上一级的 `.ncm-cookie`）：
 
-- 桌面歌词通过 Document Picture-in-Picture 或独立窗口实现，不是系统级置顶歌词。
-- 本地音乐标签和封面只编辑浏览器 IndexedDB 中的应用内信息，不会写回音频文件标签。
-- 本地音乐通过文件选择器导入，不能像桌面端一样无感扫描整个目录。
-- Subsonic / Navidrome 与 Last.fm Scrobble 需要额外的服务端代理和账号授权，当前版本未启用。
-- 浏览器不支持 Electron 的原生窗口、系统媒体控件扩展和本地文件系统级能力。
+```bash
+export NCM_COOKIE="MUSIC_U=..."
+node tools/backend-test.mjs     # 后端 55 项接口 / 写入 / 清理测试
+node tools/e2e-test.mjs         # 浏览器端歌单、播放、解析、API 控制台
+node tools/sweep.mjs            # 全路由巡检
+node tools/screenshots.mjs      # 重新生成 docs 截图
+```
+
+测试结果见 [TESTING.md](TESTING.md)。
 
 ## 参考
 
+- 接口文档：[NeteaseCloudMusicApi](https://docs-neteasecloudmusicapi.focalors.ltd/#/)
 - UI 参考：[SPlayer](https://github.com/SPlayer-Dev/SPlayer)
-- API：[NeteaseCloudMusicApi](https://docs-neteasecloudmusicapi.focalors.ltd/#/)
-- 音质解析思路：[Netease_url](https://github.com/Suxiaoqinx/Netease_url)
+- 运行平台：[Cloudflare Workers](https://workers.cloudflare.com/)
 
-仅用于学习 Cloudflare Workers、网页播放器与登录流程。音乐版权归原作者及权利方所有。
+音乐版权归原作者及权利方所有。本项目仅用于学习与技术研究，请勿用于商业用途。

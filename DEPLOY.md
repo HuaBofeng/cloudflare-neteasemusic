@@ -1,172 +1,239 @@
-# 部署到 Cloudflare Workers
+# 部署教程
 
-项目是「Worker API + Workers Static Assets」，不需要 Node 服务常驻，也不需要数据库。
+本项目是**单 Worker + 静态资源**结构，不需要数据库、不需要外部 NeteaseCloudMusicApi 服务。部署只需要 Cloudflare 账号。
 
-## 前置条件
+当前线上地址：
 
-1. Cloudflare 账号
-2. Node.js 20+
-3. 一个已部署的 NeteaseCloudMusicApi 地址
+- <https://music.blueni.dpdns.org>
+- <https://shengyu-cloudflare.hua-lanni.workers.dev>
 
-NeteaseCloudMusicApi 可以部署在 Vercel、服务器、Docker 或自己的域名上。  
-本项目只做客户端和登录态管理，不包含网易云加密算法。
+---
 
-## 最快部署：GitHub Actions 一键部署
+## 一、通过 Cloudflare 网页导入 GitHub 仓库（推荐）
 
-1. 推送到 GitHub
-2. 在仓库 **Settings → Secrets and variables → Actions** 添加：
-   ```text
-   CLOUDFLARE_API_TOKEN
-   CLOUDFLARE_ACCOUNT_ID
-   NETEASE_API_BASE
-   ```
-3. 推送到 `main`，或手动运行 **Deploy to Cloudflare Workers**
+这是最符合「在 Cloudflare Workers 网页上手动选择 GitHub 仓库、选择构建方式」的部署流程。
 
-工作流已经内置在 `.github/workflows/deploy.yml`，无需额外配置构建脚本。
+### 1. 准备 GitHub 仓库
 
-详细说明见下方 [GitHub Actions 一键部署](#github-actions-一键部署推荐)。
+把整个 `netease-cloudflare` 目录推送到 GitHub：
 
-## 一键命令流程
+```bash
+cd netease-cloudflare
+git init
+git add .
+git commit -m "feat: 声屿 2.0"
+git branch -M main
+git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+`.gitignore` 已忽略：
+
+```text
+node_modules/
+.wrangler/
+.dev.vars
+.deploy-secrets.json
+*.log
+```
+
+**不要提交 `.dev.vars`、Cookie、Cloudflare Token。**
+
+### 2. 在 Cloudflare 创建 Worker
+
+1. 登录 <https://dash.cloudflare.com>。
+2. 左侧进入 **Workers & Pages**。
+3. 点击 **Create application**（或 **Create**）。
+4. 选择 **Workers** → **Connect to Git**（部分控制台显示为 **Import a repository**）。
+5. 首次使用需要授权 Cloudflare GitHub App：
+   - 选择 **Authorize Cloudflare**；
+   - 选择 **Only select repositories**，勾选刚才的仓库；
+   - 保存。
+6. 选择仓库和分支（通常是 `main`）。
+7. 点击 **Begin setup**。
+
+### 3. 填写构建配置
+
+| 配置项 | 推荐值 | 说明 |
+| --- | --- | --- |
+| Project name | `shengyu-cloudflare` | 最终地址会带这个名字 |
+| Root directory | `/` | 如果仓库根目录就是本项目；如果项目在子目录，填 `netease-cloudflare` |
+| Build command | `npm install` | 安装 `wrangler` |
+| Deploy command | `npx wrangler deploy` | 读取 `wrangler.jsonc` 并部署 |
+| Node version | `20` 或 `22` | 在高级设置里可选 |
+
+如果你更习惯 pnpm，也可以：
+
+```bash
+# Build command
+corepack enable && pnpm install --frozen-lockfile
+
+# Deploy command
+npx wrangler deploy
+```
+
+> 项目没有构建产物，`public/` 会作为 Workers Static Assets 直接上传。
+
+### 4. 配置环境变量 / Secret
+
+在 **Variables and Secrets** 中添加：
+
+| 名称 | 类型 | 必填 | 值 |
+| --- | --- | --- | --- |
+| `NCM_COOKIE` | Secret | 否 | 仅私有部署可选，公开部署建议留空 |
+| `ACCESS_PASSWORD` | Secret | 否 | 自定义访问密码 |
+
+说明：
+
+- `NCM_COOKIE` 留空也能打开网页，只是没有账号数据（歌单、每日推荐、云盘不可用）。
+- `ACCESS_PASSWORD` 设置后，打开网页会弹出浏览器原生登录框，用户名任意，密码为该值。公开部署强烈建议设置。
+
+### 5. 部署
+
+点击 **Deploy**。Cloudflare 会自动：
+
+1. 拉取 GitHub 仓库；
+2. 执行 `npm install`；
+3. 执行 `npx wrangler deploy`；
+4. 上传 Worker 与 `public/` 静态资源；
+5. 分配 `https://<project>.<subdomain>.workers.dev`。
+
+首次部署通常 1–3 分钟。之后每次推送 `main` 都会自动重新部署。
+
+### 6. 绑定自定义域名（可选）
+
+1. 进入 Worker → **Settings** → **Domains & Routes**。
+2. **Add** → **Custom domain**。
+3. 输入一个已托管在 Cloudflare 的域名，例如 `music.example.com`。
+4. Cloudflare 会自动创建 DNS 记录并签发证书。
+
+如果使用「Workers Routes」手动绑定：
+
+1. 在对应 Zone 的 DNS 添加一条 **A 记录**，名称 `music`，内容 `192.0.2.1`，开启代理（橙云）。
+2. Zone → **Workers Routes** → **Add route**：
+   - Route：`music.example.com/*`
+   - Worker：`shengyu-cloudflare`
+
+---
+
+## 二、命令行部署（Wrangler）
+
+适合本地快速迭代。
+
+### 1. 安装依赖
 
 ```bash
 cd netease-cloudflare
 npm install
+```
+
+### 2. 登录 Cloudflare
+
+```bash
 npx wrangler login
-npx wrangler secret put NETEASE_API_BASE
+```
+
+浏览器会打开授权页。
+
+### 3. 配置环境变量
+
+**方式 A：交互式 secret**
+
+```bash
+npx wrangler secret put NCM_COOKIE
+# 粘贴 MUSIC_U=...
+```
+
+**方式 B：Dashboard**
+
+Worker → Settings → Variables and Secrets → Add。
+
+**方式 C：使用 API Token（适合 CI / 无浏览器环境）**
+
+```bash
+export CLOUDFLARE_API_TOKEN=你的_token
+export CLOUDFLARE_ACCOUNT_ID=你的_account_id
 npx wrangler deploy
 ```
 
-`wrangler secret put` 会提示输入值，粘贴：
-
-```text
-https://your-netease-api.vercel.app
-```
-
-部署完成后终端会输出 `workers.dev` 地址。
-
-## 通过 Dashboard 配置变量
-
-如果不想用 secret 命令：
-
-1. 打开 Cloudflare Dashboard
-2. **Workers & Pages**
-3. 选择 `shengyu-cloudflare`
-4. **Settings → Variables and Secrets**
-5. 添加：
-
-```text
-Name: NETEASE_API_BASE
-Value: https://your-netease-api.vercel.app
-```
-
-6. 保存后重新部署。
-
-## 本地开发
-
-复制：
-
-```bash
-cp .dev.vars.example .dev.vars
-```
-
-Windows PowerShell：
+PowerShell：
 
 ```powershell
-Copy-Item .dev.vars.example .dev.vars
+$env:CLOUDFLARE_API_TOKEN="..."
+$env:CLOUDFLARE_ACCOUNT_ID="..."
+npx wrangler deploy
 ```
 
-编辑 `.dev.vars`：
+### 4. 部署
+
+```bash
+npx wrangler deploy
+```
+
+看到以下输出即成功：
 
 ```text
-NETEASE_API_BASE=http://127.0.0.1:4000
+Uploaded shengyu-cloudflare
+Deployed shengyu-cloudflare triggers
+https://shengyu-cloudflare.<subdomain>.workers.dev
 ```
 
-启动：
+### 5. 本地预览
 
 ```bash
 npm run dev
 ```
 
-访问 <http://localhost:8787>。
+默认 <http://localhost:8787>。
 
-`.dev.vars` 已加入 `.gitignore`，不要提交。
+如果 Windows 上 `wrangler dev` 报 workerd / VC++ 运行时错误：
 
-## GitHub Actions 一键部署（推荐）
+- 安装最新 [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)；
+- 或直接 `npx wrangler deploy` 到线上测试；
+- 或使用 `tools/backend-test.mjs` 在 Node 中直接调用 Worker 处理函数。
 
-项目内置：
+---
 
-```text
-.github/workflows/deploy.yml
-```
+## 三、GitHub Actions 自动部署
 
-推送到 `main` 或手动运行 workflow 即可部署。
+仓库自带 `.github/workflows/deploy.yml`。
 
-### 1. 添加 GitHub Secrets
+### 1. 创建 Cloudflare API Token
 
-GitHub 仓库 → **Settings → Secrets and variables → Actions**：
+Dashboard → **My Profile** → **API Tokens** → **Create Token** → 自定义 Token：
 
-| Secret | 必填 | 说明 |
-| --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | 是 | Cloudflare API Token |
-| `CLOUDFLARE_ACCOUNT_ID` | 是 | Cloudflare Account ID |
-| `NETEASE_API_BASE` | 是 | NeteaseCloudMusicApi 公网地址 |
+权限至少包含：
 
-### 2. 推送代码
+- Account → Workers Scripts → Edit
+- Account → Workers KV Storage → Edit（如果后续使用 KV）
+- Zone → Workers Routes → Edit（如果绑定自定义域名）
+- Account → Account Settings → Read
+
+### 2. 添加 GitHub Secrets
+
+GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions**：
+
+| Secret | 说明 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | 上一步创建的 Token |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 账号 ID |
+| `NCM_COOKIE` | 可选，网易云 Cookie |
+
+### 3. 触发
+
+- 推送到 `main` / `master`；
+- 或 Actions → **Deploy to Cloudflare Workers** → **Run workflow**。
+
+Workflow 使用 `cloudflare/wrangler-action@v3`，自动执行 `wrangler deploy` 并同步 `NCM_COOKIE`。
+
+---
+
+## 四、部署后验证
+
+### 1. 健康检查
 
 ```bash
-git add .
-git commit -m "deploy: shengyu"
-git push origin main
-```
-
-Workflow 会执行：
-
-```text
-pnpm install --frozen-lockfile
-wrangler deploy
-```
-
-### 3. 手动触发
-
-GitHub → Actions → **Deploy to Cloudflare Workers** → Run workflow。
-
-> `NETEASE_API_BASE` 会通过 `wrangler-action` 写入 Worker Secret，不会进入仓库。
-
-## Cloudflare Workers Builds（可选）
-
-1. 把项目推送到 GitHub
-2. Cloudflare Dashboard → Workers & Pages → Create
-3. 选择 **Connect to Git**
-4. 选择仓库
-5. 配置：
-
-   | 项 | 值 |
-   | --- | --- |
-   | Build command | `npm install` |
-   | Deploy command | `npx wrangler deploy` |
-   | Root directory | 项目目录（如果仓库根目录就是项目则留空） |
-
-6. 在 Environment variables 添加 `NETEASE_API_BASE`
-7. 保存并部署
-
-> Workers Builds 的构建环境需要有 `package.json`，本项目已包含 `wrangler` devDependency。
-
-## 自定义域名
-
-Cloudflare Dashboard → Workers & Pages → 项目 → **Settings → Domains & Routes** → Add custom domain。
-
-绑定后使用：
-
-```text
-https://music.your-domain.com
-```
-
-## 验证部署
-
-### 1. 存活检查
-
-```text
-https://你的域名/api/health
+curl https://你的地址/api/health
 ```
 
 应返回：
@@ -175,144 +242,112 @@ https://你的域名/api/health
 {
   "ok": true,
   "service": "shengyu-cloudflare",
-  "apiConfigured": true
+  "mode": "direct",
+  "apiConfigured": true,
+  "hasDefaultCookie": false
 }
 ```
 
-### 2. 首页数据
-
-```text
-https://你的域名/api/home
-```
-
-返回 `playlists`、`newSongs`、`charts` 即正常。
-
-### 3. 搜索
-
-```text
-https://你的域名/api/search?q=起风了
-```
-
-### 4. 歌曲解析
-
-```text
-https://你的域名/api/song?id=1330348068&level=exhigh
-```
-
-`audio.url` 有值即音频链路正常。
-
-### 5. 音质解析
-
-```text
-https://你的域名/api/parse/song?id=1330348068
-```
-
-返回 `song` 和 8 条 `items`，状态包含 `available / fallback / trial / unavailable`。
-
-歌单：
-
-```text
-https://你的域名/api/parse/playlist?id=3778678
-```
-
-下载响应头应包含：
-
-```text
-Content-Disposition: attachment; ...
-```
-
-### 6. 登录
-
-网页右上角「登录」：
-
-- 扫码页是否显示二维码
-- 验证码是否能收到
-- 密码错误是否返回明确提示
-- Cookie 登录后侧边栏是否显示头像和歌单
-
-## 常见问题
-
-### Cloudflare 构建报错 `packages field missing or empty`
-
-不要在项目根目录提交一个只有 `allowBuilds`、没有 `packages` 字段的 `pnpm-workspace.yaml`。Cloudflare 使用 pnpm 9，会把它当作 workspace 配置并报错。
-
-本项目从 1.1.2 起已经移除了这个文件，1.2.0 继续保留该修复，可直接重新上传仓库或重新部署。
-
-如果本地使用 pnpm 11 需要允许 `workerd` / `esbuild` 的构建脚本，请在本机执行：
+### 2. 登录状态
 
 ```bash
-pnpm approve-builds
+curl https://你的地址/api/auth/session
 ```
 
-不要把本地生成的 `pnpm-workspace.yaml` 提交到仓库。
+应返回 `loggedIn: true` 和你的网易云昵称。
 
-### 构建报错 `Invalid package.json in package.json`
-
-1.1.2 已移除 `packageManager` 字段，并确认 `package.json` 是有效的 UTF-8 JSON。
-
-如果仓库里仍然是旧文件，请确认根目录 `package.json` 能被正常解析：
+### 3. 首页数据
 
 ```bash
-node -e "JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('ok')"
+curl https://你的地址/api/search?q=晴天&type=1&limit=3
 ```
 
-同时确认没有把 `.wrangler`、`node_modules` 或另一个损坏的 `package.json` 一起上传。
+### 4. 浏览器检查
 
-### `apiConfigured: false`
+打开首页，确认：
 
-没有配置 `NETEASE_API_BASE`，或配置后没有重新部署。
+- 左侧歌单已加载；
+- 首页推荐歌单 / 新歌有数据；
+- 点击歌曲能播放；
+- 右上角显示账号头像；
+- 手机宽度下底部导航和迷你播放器出现。
 
-### 页面 404
+---
 
-确认 `wrangler.jsonc` 的 `assets.directory` 是 `./public`，且 `public/index.html` 存在。
+## 五、更新与回滚
 
-### `/api/*` 返回 HTML 而不是 JSON
-
-检查 Worker 是否部署成功：
+### 更新
 
 ```bash
-npx wrangler deploy --dry-run
+git add .
+git commit -m "update"
+git push
 ```
 
-确认 `wrangler.jsonc` 的 `main` 指向 `src/worker.js`。
+GitHub 导入模式会自动重新构建；CLI 模式执行 `npx wrangler deploy`。
 
-### 登录二维码加载失败
+### 回滚
 
-先直接访问 API 服务：
+Cloudflare Dashboard → Worker → **Deployments** → 选择上一个版本 → **Rollback**。
 
-```text
-https://你的API地址/login/qr/key?noCookie=true
-```
+### 修改 Secret
 
-应返回 JSON。如果失败，问题在 NeteaseCloudMusicApi，不在 Worker。
+Dashboard → Worker → Settings → Variables and Secrets → 编辑 / 删除。
 
-### 播放成功但音质不可用
+---
 
-音质取决于：
+## 六、常见问题
 
-- 歌曲本身是否有该音质
-- 网易云账号权益
-- 版权地区限制
-- API 服务的出口 IP
+### 1. 页面能打开，但没有歌单 / 每日推荐
 
-页面会显示「回落」或「试听」，这是接口真实结果。
+默认就是游客模式。请点击右上角「登录」，用扫码 / 验证码 / 密码 / Cookie 登录。  
+如果你配置了 `NCM_COOKIE`，检查 Cookie 是否失效；公开部署建议不要配置预置 Cookie。
 
-### 修改了 `NETEASE_API_BASE` 不生效
+### 2. 登录二维码一直不出现
 
-Cloudflare 修改变量后需要重新部署；或者本地重启 `wrangler dev`。
+- 检查 `/api/auth/qr-start` 是否返回 `qrurl`；
+- 网易云风控较严时，扫码接口可能失败，改用 Cookie 登录；
+- 二维码由 `public/assets/qrcode.js` 在浏览器本地生成，不需要外部服务。
 
-## 部署检查清单
+### 3. 歌曲提示「没有可用音频」
 
-- [ ] `npm install` 成功
-- [ ] `npx wrangler login` 成功
-- [ ] `NETEASE_API_BASE` 已配置
-- [ ] `npx wrangler deploy` 成功
-- [ ] `/api/health` 返回 `apiConfigured: true`
-- [ ] 首页推荐正常
-- [ ] 搜索正常
-- [ ] 播放正常
-- [ ] 单曲解析返回 8 个档位
-- [ ] 歌单解析能读取歌曲
-- [ ] 下载按钮能触发文件下载
-- [ ] 登录弹窗可用
-- [ ] 登录后侧边栏显示歌单
+- 账号没有该歌曲版权 / VIP 权限；
+- 地区限制；
+- 音频直链过期，刷新或重新播放即可。
+
+### 4. 云盘上传失败
+
+- 文件是否大于 85MB；
+- 是否为有效音频（损坏文件会被网易云拒绝）；
+- Cloudflare 免费套餐请求体限制；
+- 查看 Worker 日志：Dashboard → Worker → Logs。
+
+### 5. 批量下载只下载了一部分
+
+浏览器会拦截连续多文件下载。请在地址栏允许「多文件下载」，或分批选择不超过 10 首。
+
+### 6. 部署后样式是旧版
+
+Service Worker / 浏览器缓存。项目已使用 network-first 策略，刷新 1–2 次即可；也可以在 DevTools → Application → Service Workers 点击 **Update**。
+
+### 7. `wrangler deploy` 报 10021 错误
+
+通常是模块顶层执行了随机数 / IO。本项目已把随机数生成放进请求处理函数；如果你自行修改，请遵守 Workers 全局作用域限制。
+
+### 8. 自定义域名 522
+
+- DNS 记录必须是「代理」状态（橙云）；
+- Workers Routes 的 pattern 要匹配域名；
+- 等待 1–2 分钟让路由生效；
+- 检查 Worker 是否已部署成功。
+
+---
+
+## 七、安全清单
+
+- [ ] 设置了 `ACCESS_PASSWORD`
+- [ ] `NCM_COOKIE` 只放在 Cloudflare Secret，不写进代码
+- [ ] `.dev.vars` 没被提交
+- [ ] GitHub Token / Cloudflare Token 没被提交
+- [ ] 不在公开群组分享带账号的地址
+- [ ] 定期轮换 Cookie 和 API Token

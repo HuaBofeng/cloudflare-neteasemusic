@@ -10,6 +10,7 @@
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/assets/icon-192.png" />
     <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/redesign.css" />
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true">
@@ -210,6 +211,15 @@
       <symbol id="i-trash" viewBox="0 0 24 24">
         <path d="M4 7h16M10 4h4M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
       </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M5 12.5l4 4L19 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24">
+        <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+      </symbol>
     </svg>
 
     <div class="app-shell">
@@ -236,6 +246,15 @@
             </button>
             <button class="nav-item" data-route="parse" type="button">
               <svg><use href="#i-wave" /></svg><span>音质解析</span>
+            </button>
+            <button class="nav-item" data-route="fm" type="button">
+              <svg><use href="#i-spark" /></svg><span>私人漫游</span>
+            </button>
+            <button class="nav-item" data-route="heart" type="button">
+              <svg><use href="#i-heart" /></svg><span>心动模式</span>
+            </button>
+            <button class="nav-item" data-route="api" type="button">
+              <svg><use href="#i-copy" /></svg><span>API 控制台</span>
             </button>
           </nav>
 
@@ -295,6 +314,9 @@
 
       <div class="main-shell">
         <header class="topbar">
+          <button class="icon-button mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="打开全部功能菜单">
+            <svg><use href="#i-list" /></svg>
+          </button>
           <div class="history-buttons">
             <button class="icon-button" id="backBtn" type="button" aria-label="后退"><svg><use href="#i-arrow-left" /></svg></button>
             <button class="icon-button" id="forwardBtn" type="button" aria-label="前进"><svg><use href="#i-arrow-right" /></svg></button>
@@ -305,10 +327,11 @@
             <input id="searchInput" type="search" placeholder="搜索音乐、歌单、歌手" autocomplete="off" maxlength="80" aria-label="搜索" />
             <kbd>Enter</kbd>
           </form>
+          <div class="search-suggest" id="searchSuggest" hidden></div>
 
           <div class="top-actions">
             <span class="api-pill" id="apiStatus"><i></i><span id="apiStatusText">API</span></span>
-            <button class="top-login" id="loginBtn" type="button">
+            <button class="top-login" id="loginBtn" type="button" aria-label="登录网易云">
               <svg><use href="#i-login" /></svg><span>登录</span>
             </button>
             <button class="top-user" id="topUser" type="button" hidden>
@@ -375,6 +398,9 @@
             <option value="exhigh">极高 320k</option>
             <option value="lossless">无损 FLAC</option>
             <option value="hires">Hi-Res</option>
+            <option value="jymaster">超清母带</option>
+            <option value="sky">沉浸环绕</option>
+            <option value="jyeffect">高清环绕</option>
           </select>
         </label>
         <button class="icon-button" id="muteBtn" type="button" aria-label="静音"><svg><use href="#i-volume" /></svg></button>
@@ -402,6 +428,15 @@
         <a class="icon-button player-extra-source" id="songLink" href="https://music.163.com" target="_blank" rel="noreferrer" aria-label="在网易云打开">
           <svg><use href="#i-external" /></svg>
         </a>
+      </div>
+      <div class="mobile-player-actions">
+        <button class="icon-button mobile-player-btn" id="mobilePrevBtn" type="button" aria-label="上一首"><svg><use href="#i-prev" /></svg></button>
+        <button class="mobile-play-toggle" id="mobilePlayBtn" type="button" aria-label="播放/暂停">
+          <svg><use href="#i-play" /></svg>
+        </button>
+        <button class="icon-button mobile-player-btn" id="mobileNextBtn" type="button" aria-label="下一首"><svg><use href="#i-next" /></svg></button>
+        <button class="icon-button mobile-player-btn" id="mobileQueueBtn" type="button" aria-label="播放队列"><svg><use href="#i-list" /></svg></button>
+        <button class="icon-button mobile-player-btn" id="mobileMoreBtn" type="button" aria-label="更多播放操作"><svg><use href="#i-more" /></svg></button>
       </div>
     </footer>
 
@@ -443,6 +478,9 @@
             <option value="exhigh">极高 320k</option>
             <option value="lossless">无损 FLAC</option>
             <option value="hires">Hi-Res</option>
+            <option value="jymaster">超清母带</option>
+            <option value="sky">沉浸环绕</option>
+            <option value="jyeffect">高清环绕</option>
           </select>
         </div>
 
@@ -481,7 +519,7 @@
 
         <div class="login-config" id="loginConfigNote" hidden>
           <svg><use href="#i-alert" /></svg>
-          <div><strong>登录服务未配置</strong><p>请在 Worker 环境变量添加 <code>NETEASE_API_BASE</code>，指向已部署的 NeteaseCloudMusicApi。</p></div>
+          <div><strong>登录服务未配置</strong><p>当前 Worker 未返回登录配置，请检查部署状态。</p></div>
         </div>
 
         <div class="login-tabs" role="tablist" aria-label="登录方式">
@@ -596,6 +634,8 @@
         <form id="playlistForm" class="playlist-form">
           <label class="field"><span>歌单名称</span><input id="playlistNameInput" type="text" maxlength="40" placeholder="给歌单起个名字" /></label>
           <label class="field"><span>简介</span><textarea id="playlistDescInput" rows="3" maxlength="200" placeholder="可选"></textarea></label>
+          <label class="field"><span>标签</span><input id="playlistTagsInput" type="text" maxlength="80" placeholder="多个标签用逗号分隔，例如：华语,流行,夜晚" /></label>
+          <label class="field"><span>封面</span><input id="playlistCoverInput" type="file" accept="image/*" /></label>
           <label class="remember-row"><input type="checkbox" id="playlistPrivateInput" /><span>设为私密歌单</span></label>
           <button class="login-submit" type="submit">保存歌单</button>
         </form>
@@ -630,18 +670,143 @@
       </section>
     </div>
 
+    <div class="app-modal" id="songDetailModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="songDetail"></div>
+      <section class="song-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="songDetailTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">TRACK DETAIL</p><h2 id="songDetailTitle">歌曲详情</h2></div>
+          <button class="icon-button" data-close-modal="songDetail" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div id="songDetailBody"></div>
+      </section>
+    </div>
+
+    <div class="app-modal" id="profileEditModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="profileEdit"></div>
+      <section class="playlist-dialog" role="dialog" aria-modal="true" aria-labelledby="profileEditTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">EDIT PROFILE</p><h2 id="profileEditTitle">编辑个人资料</h2></div>
+          <button class="icon-button" data-close-modal="profileEdit" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <form id="profileEditForm" class="playlist-form">
+          <label class="field"><span>昵称</span><input id="profileNicknameInput" type="text" maxlength="24" placeholder="你的昵称" /></label>
+          <label class="field"><span>个性签名</span><textarea id="profileSignatureInput" rows="3" maxlength="80" placeholder="用音乐记录此刻"></textarea></label>
+          <div class="form-two-col">
+            <label class="field"><span>性别</span>
+              <select id="profileGenderInput">
+                <option value="0">保密</option>
+                <option value="1">男</option>
+                <option value="2">女</option>
+              </select>
+            </label>
+            <label class="field"><span>生日</span><input id="profileBirthdayInput" type="date" /></label>
+          </div>
+          <p class="form-hint">修改会同步到网易云账号；头像可在个人主页点击头像直接更换。</p>
+          <button class="login-submit" type="submit">保存资料</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="app-modal" id="cloudMatchModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="cloudMatch"></div>
+      <section class="playlist-dialog cloud-match-dialog" role="dialog" aria-modal="true" aria-labelledby="cloudMatchTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow">CLOUD MATCH</p><h2 id="cloudMatchTitle">纠正云盘歌曲</h2></div>
+          <button class="icon-button" data-close-modal="cloudMatch" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div id="cloudMatchBody"></div>
+      </section>
+    </div>
+
+    <div class="mobile-drawer" id="mobileDrawer" hidden>
+      <div class="mobile-drawer-backdrop" data-close-mobile-drawer></div>
+      <aside class="mobile-drawer-panel" aria-label="全部功能">
+        <header class="mobile-drawer-head">
+          <span class="brand-mark"><svg><use href="#i-logo" /></svg></span>
+          <div><strong>全部功能</strong><small>声屿 · SOUND ISLE</small></div>
+          <button class="icon-button" data-close-mobile-drawer type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div class="mobile-drawer-scroll">
+          <p class="nav-label">在线音乐</p>
+          <nav class="mobile-drawer-nav">
+            <button data-route="home" type="button"><svg><use href="#i-home" /></svg><span>个性推荐</span></button>
+            <button data-route="discover" type="button"><svg><use href="#i-compass" /></svg><span>发现音乐</span></button>
+            <button data-route="daily" type="button"><svg><use href="#i-calendar" /></svg><span>每日推荐</span></button>
+            <button data-route="toplist" type="button"><svg><use href="#i-chart" /></svg><span>排行榜</span></button>
+            <button data-route="fm" type="button"><svg><use href="#i-spark" /></svg><span>私人漫游</span></button>
+            <button data-route="heart" type="button"><svg><use href="#i-heart" /></svg><span>心动模式</span></button>
+            <button data-route="parse" type="button"><svg><use href="#i-wave" /></svg><span>音质解析</span></button>
+            <button data-route="api" type="button"><svg><use href="#i-copy" /></svg><span>API 控制台</span></button>
+          </nav>
+          <p class="nav-label">我的音乐</p>
+          <nav class="mobile-drawer-nav">
+            <button data-route="liked" type="button"><svg><use href="#i-heart" /></svg><span>喜欢的音乐</span></button>
+            <button data-route="recent" type="button"><svg><use href="#i-clock" /></svg><span>最近播放</span></button>
+            <button data-route="local" type="button"><svg><use href="#i-folder" /></svg><span>本地音乐</span></button>
+            <button data-route="favorites" type="button"><svg><use href="#i-star" /></svg><span>我的收藏</span></button>
+            <button data-route="cloud" type="button"><svg><use href="#i-cloud" /></svg><span>音乐云盘</span></button>
+            <button data-route="queue" type="button"><svg><use href="#i-list" /></svg><span>播放队列</span></button>
+            <button data-route="profile" type="button"><svg><use href="#i-user" /></svg><span>个人中心</span></button>
+            <button data-route="settings" type="button"><svg><use href="#i-settings" /></svg><span>设置</span></button>
+          </nav>
+        </div>
+        <footer class="mobile-drawer-foot">
+          <button id="mobileDrawerLogin" type="button"><svg><use href="#i-login" /></svg><span>登录 / 切换账号</span></button>
+        </footer>
+      </aside>
+    </div>
+
+    <nav class="mobile-tabbar" id="mobileTabbar" aria-label="移动端导航">
+      <button data-route="home" type="button"><svg><use href="#i-home" /></svg><span>推荐</span></button>
+      <button data-route="discover" type="button"><svg><use href="#i-compass" /></svg><span>发现</span></button>
+      <button data-route="fm" type="button"><svg><use href="#i-spark" /></svg><span>漫游</span></button>
+      <button data-route="search" type="button"><svg><use href="#i-search" /></svg><span>搜索</span></button>
+      <button data-route="profile" type="button"><svg><use href="#i-user" /></svg><span>我的</span></button>
+    </nav>
+
     <audio id="audio" preload="metadata"></audio>
     <div class="song-context-menu" id="songContextMenu" hidden>
       <div class="context-song-name" id="contextSongName">歌曲</div>
-      <button data-context-action="parse" type="button"><svg><use href="#i-wave" /></svg><span>一键解析</span></button>
-      <button data-context-action="add-to-playlist" type="button"><svg><use href="#i-plus" /></svg><span>添加到歌单</span></button>
-      <button data-context-action="copy-id" type="button"><svg><use href="#i-copy" /></svg><span>复制歌曲 ID</span></button>
-      <button data-context-action="copy-link" type="button"><svg><use href="#i-link" /></svg><span>复制歌曲链接</span></button>
-      <button data-context-action="copy-name" type="button"><svg><use href="#i-music" /></svg><span>复制歌名</span></button>
+      <div class="context-group">
+        <button data-context-action="play-next" type="button"><svg><use href="#i-list" /></svg><span>下一首播放</span></button>
+        <button data-context-action="like" type="button"><svg><use href="#i-heart" /></svg><span>喜欢 / 取消喜欢</span></button>
+        <button data-context-action="add-to-playlist" type="button"><svg><use href="#i-plus" /></svg><span>添加到歌单</span></button>
+      </div>
+      <div class="context-group">
+        <button data-context-action="details" type="button"><svg><use href="#i-alert" /></svg><span>查看歌曲详情</span></button>
+        <button data-context-action="artist" type="button"><svg><use href="#i-user" /></svg><span>查看歌手</span></button>
+        <button data-context-action="album" type="button"><svg><use href="#i-music" /></svg><span>查看专辑</span></button>
+        <button data-context-action="comments" type="button"><svg><use href="#i-comment" /></svg><span>查看评论</span></button>
+        <button data-context-action="mv" type="button"><svg><use href="#i-video" /></svg><span>播放 MV</span></button>
+      </div>
+      <div class="context-group">
+        <button data-context-action="download" type="button"><svg><use href="#i-download" /></svg><span>下载音频</span></button>
+        <button data-context-action="parse" type="button"><svg><use href="#i-wave" /></svg><span>音质解析</span></button>
+        <button data-context-action="cloud" type="button"><svg><use href="#i-cloud" /></svg><span>转存到云盘</span></button>
+      </div>
+      <div class="context-group">
+        <button data-context-action="copy-link" type="button"><svg><use href="#i-link" /></svg><span>复制歌曲链接</span></button>
+        <button data-context-action="copy-id" type="button"><svg><use href="#i-copy" /></svg><span>复制歌曲 ID</span></button>
+        <button data-context-action="copy-name" type="button"><svg><use href="#i-music" /></svg><span>复制歌名</span></button>
+        <button data-context-action="remove-playlist" type="button" class="danger"><svg><use href="#i-trash" /></svg><span>从当前歌单移除</span></button>
+      </div>
+    </div>
+
+    <div class="app-modal quality-sheet-modal" id="qualitySheetModal" hidden>
+      <div class="app-modal-backdrop" data-close-modal="qualitySheet"></div>
+      <section class="quality-sheet" role="dialog" aria-modal="true" aria-labelledby="qualitySheetTitle">
+        <header class="app-modal-head">
+          <div><p class="eyebrow" id="qualitySheetEyebrow">DOWNLOAD</p><h2 id="qualitySheetTitle">选择音质</h2></div>
+          <button class="icon-button" data-close-modal="qualitySheet" type="button" aria-label="关闭"><svg><use href="#i-close" /></svg></button>
+        </header>
+        <div class="quality-sheet-song" id="qualitySheetSong"></div>
+        <div class="quality-sheet-options" id="qualitySheetOptions"></div>
+      </section>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+    <script src="/assets/qrcode.js"></script>
     <script src="/assets/app.js"></script>
   </body>
 </html>

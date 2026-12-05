@@ -1,14 +1,16 @@
 {
   "name": "shengyu-cloudflare",
-  "version": "1.6.2",
+  "version": "2.0.1",
   "private": true,
-  "description": "Shengyu - SPlayer-style NetEase Cloud Music client with quality parser on Cloudflare Workers",
+  "type": "module",
+  "description": "声屿 - 自包含的网易云音乐网页客户端，部署在 Cloudflare Workers，支持歌单管理、云盘、音质解析与批量下载。",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "check": "wrangler deploy --dry-run --outdir .wrangler-dist"
   },
   "devDependencies": {
+    "puppeteer-core": "^26.0.0",
     "wrangler": "^4.170.0"
   },
   "engines": {

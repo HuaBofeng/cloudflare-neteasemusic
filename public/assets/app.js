@@ -7,15 +7,50 @@
     higher: { label: "较高", detail: "192 kbps" },
     exhigh: { label: "极高", detail: "320 kbps" },
     lossless: { label: "无损", detail: "FLAC" },
-    hires: { label: "Hi-Res", detail: "高解析度" }
+    hires: { label: "Hi-Res", detail: "高解析度" },
+    jymaster: { label: "超清母带", detail: "Master" },
+    sky: { label: "沉浸环绕", detail: "空间音频" },
+    jyeffect: { label: "高清环绕", detail: "环绕声" }
   };
   const LEVEL_TAG = {
+    jymaster: { text: "母带", className: "master" },
     hires: { text: "Hi-Res", className: "hires" },
     lossless: { text: "SQ", className: "lossless" },
+    sky: { text: "沉浸", className: "hires" },
+    jyeffect: { text: "环绕", className: "hires" },
     exhigh: { text: "HQ", className: "exhigh" },
     higher: { text: "192", className: "" },
     standard: { text: "128", className: "" }
   };
+  const LEVEL_ORDER = [
+    "standard",
+    "higher",
+    "exhigh",
+    "lossless",
+    "hires",
+    "jyeffect",
+    "sky",
+    "jymaster"
+  ];
+  const PARSE_LEVELS = [
+    { key: "jymaster", label: "超清母带", hint: "Master" },
+    { key: "hires", label: "Hi-Res", hint: "高解析" },
+    { key: "lossless", label: "无损", hint: "FLAC" },
+    { key: "sky", label: "沉浸环绕", hint: "空间音频" },
+    { key: "jyeffect", label: "高清环绕", hint: "环绕声" },
+    { key: "exhigh", label: "极高", hint: "320k" },
+    { key: "higher", label: "较高", hint: "192k" },
+    { key: "standard", label: "标准", hint: "128k" }
+  ];
+  const SEARCH_TYPES = [
+    { type: 1, label: "单曲" },
+    { type: 1000, label: "歌单" },
+    { type: 100, label: "歌手" },
+    { type: 10, label: "专辑" },
+    { type: 1004, label: "MV" },
+    { type: 1002, label: "用户" },
+    { type: 1009, label: "电台" }
+  ];
 
   const state = {
     route: { name: "home", id: "", q: "", type: 1 },
@@ -33,6 +68,11 @@
     activeLyric: -1,
     lyricSongId: "",
     likedIds: new Set(),
+    likedSongs: [],
+    likedPlaylist: null,
+    likedOffset: 0,
+    likedHasMore: false,
+    likedTotal: 0,
     user: null,
     apiConfigured: false,
     level: readPref("yx-level", "exhigh"),
@@ -59,7 +99,7 @@
     addToPlaylistSong: null,
     sleepTimerId: 0,
     sleepMinutes: 0,
-    theme: readPref("sy-theme", "auto"),
+    theme: readPref("sy-theme", "dark"),
     adaptiveColor: readPref("sy-adaptive-color", "1") !== "0",
     fadeEnabled: readPref("sy-fade", "1") !== "0",
     favoritesTab: "playlists",
@@ -70,9 +110,46 @@
     profileData: null,
     cloudSongs: [],
     cloudLoading: false,
+    cloudQuery: "",
+    cloudTotal: 0,
+    cloudHasMore: false,
+    cloudSelectMode: false,
+    cloudSelected: new Set(),
+    searchItems: [],
+    searchTotal: 0,
+    searchOffset: 0,
+    searchHasMore: false,
+    searchLoading: false,
+    searchSuggest: [],
+    searchSuggestTimer: 0,
+    playlistSongs: [],
+    playlistData: null,
+    playlistOffset: 0,
+    playlistHasMore: false,
+    playlistLoading: false,
+    playlistSelected: new Set(),
+    playlistSelectMode: false,
+    parseLevel: readPref("sy-parse-level", "lossless"),
+    parseSelected: new Set(),
+    parseBatchRunning: false,
+    parsePlaylistOffset: 0,
+    parsePlaylistHasMore: false,
+    playbackTimer: 0,
+    playbackRestored: false,
+    fmSongs: [],
+    apiCatalog: null,
+    apiPathMap: {},
+    apiCategory: "全部",
+    apiQuery: "",
+    apiSelected: null,
+    apiResult: null,
+    apiRunning: false,
     commentsSong: null,
     comments: null,
     commentsType: "music",
+    commentsOffset: 0,
+    commentsHasMore: false,
+    commentsLoading: false,
     deferredInstallPrompt: null,
     spectrumFrame: 0,
     fadeTimer: 0,
@@ -89,6 +166,7 @@
     page: $("page"),
     searchForm: $("searchForm"),
     searchInput: $("searchInput"),
+    searchSuggest: $("searchSuggest"),
     backBtn: $("backBtn"),
     forwardBtn: $("forwardBtn"),
     apiStatus: $("apiStatus"),
@@ -168,6 +246,14 @@
     npPrev: $("npPrev"),
     npNext: $("npNext"),
     audio: $("audio"),
+    mobilePlayBtn: $("mobilePlayBtn"),
+    mobilePrevBtn: $("mobilePrevBtn"),
+    mobileNextBtn: $("mobileNextBtn"),
+    mobileQueueBtn: $("mobileQueueBtn"),
+    mobileMoreBtn: $("mobileMoreBtn"),
+    mobileMenuBtn: $("mobileMenuBtn"),
+    mobileDrawer: $("mobileDrawer"),
+    mobileDrawerLogin: $("mobileDrawerLogin"),
     toast: $("toast"),
     songContextMenu: $("songContextMenu"),
     contextSongName: $("contextSongName"),
@@ -185,6 +271,8 @@
     playlistNameInput: $("playlistNameInput"),
     playlistDescInput: $("playlistDescInput"),
     playlistPrivateInput: $("playlistPrivateInput"),
+    playlistTagsInput: $("playlistTagsInput"),
+    playlistCoverInput: $("playlistCoverInput"),
     mvBtn: $("mvBtn"),
     commentsBtn: $("commentsBtn"),
     desktopLyricsBtn: $("desktopLyricsBtn"),
@@ -265,7 +353,12 @@
       state.deferredInstallPrompt = event;
     });
     await initAuth();
+    await restorePlayback();
     route();
+    window.addEventListener("beforeunload", savePlayback);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) savePlayback();
+    });
   }
 
   function bindEvents() {
@@ -274,13 +367,52 @@
     document.querySelectorAll(".nav-item[data-route]").forEach((button) => {
       button.addEventListener("click", () => navigate(button.dataset.route));
     });
+    document.querySelectorAll(".mobile-tabbar [data-route]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.route === "search") {
+          els.searchInput.focus();
+          if (!location.hash.startsWith("#/search")) navigate("search");
+          return;
+        }
+        navigate(button.dataset.route);
+      });
+    });
 
     els.searchForm.addEventListener("submit", (event) => {
       event.preventDefault();
       const q = els.searchInput.value.trim();
       if (!q) return;
       recordSearch(q);
+      els.searchSuggest.hidden = true;
       navigate(`search?q=${encodeURIComponent(q)}`);
+    });
+
+    els.searchInput.addEventListener("input", () => {
+      clearTimeout(state.searchSuggestTimer);
+      const q = els.searchInput.value.trim();
+      if (!q) {
+        els.searchSuggest.hidden = true;
+        return;
+      }
+      state.searchSuggestTimer = setTimeout(() => updateSearchSuggest(q), 220);
+    });
+    els.searchInput.addEventListener("focus", () => {
+      const q = els.searchInput.value.trim();
+      if (q) updateSearchSuggest(q);
+    });
+    els.searchSuggest.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-suggest-keyword]");
+      if (!button) return;
+      const keyword = button.dataset.suggestKeyword;
+      els.searchInput.value = keyword;
+      recordSearch(keyword);
+      els.searchSuggest.hidden = true;
+      navigate(`search?q=${encodeURIComponent(keyword)}`);
+    });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest("#searchSuggest") && !event.target.closest("#searchForm")) {
+        els.searchSuggest.hidden = true;
+      }
     });
 
     els.backBtn.addEventListener("click", () => history.back());
@@ -326,8 +458,12 @@
         closeAppModal(button.dataset.closeModal);
       });
     });
+    els.commentsList.addEventListener("click", (event) => {
+      if (event.target.closest("[data-load-more-comments]")) loadMoreComments();
+    });
     els.commentForm.addEventListener("submit", onSubmitComment);
     els.playlistForm.addEventListener("submit", onSubmitPlaylist);
+    $("profileEditForm")?.addEventListener("submit", onSubmitProfileEdit);
     els.localEditForm.addEventListener("submit", onSubmitLocalEdit);
     els.addToPlaylistList.addEventListener("click", onAddToPlaylistClick);
     els.desktopLyricsBtn.addEventListener("click", openDesktopLyrics);
@@ -367,6 +503,34 @@
     els.npClose.addEventListener("click", closeNowPlaying);
 
     els.playBtn.addEventListener("click", togglePlay);
+    els.mobilePlayBtn?.addEventListener("click", togglePlay);
+    els.mobilePrevBtn?.addEventListener("click", () => playAdjacent(-1));
+    els.mobileNextBtn?.addEventListener("click", () => playAdjacent(1));
+    els.mobileQueueBtn?.addEventListener("click", () => {
+      els.queueDrawer.hidden = !els.queueDrawer.hidden;
+      if (!els.queueDrawer.hidden) renderQueue();
+    });
+    els.mobileMoreBtn?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      els.playerMoreMenu.hidden = !els.playerMoreMenu.hidden;
+    });
+    els.mobileMenuBtn?.addEventListener("click", openMobileDrawer);
+    els.mobileDrawer?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-close-mobile-drawer]")) {
+        closeMobileDrawer();
+        return;
+      }
+      const routeButton = event.target.closest("[data-route]");
+      if (routeButton) {
+        closeMobileDrawer();
+        navigate(routeButton.dataset.route);
+      }
+    });
+    els.mobileDrawerLogin?.addEventListener("click", () => {
+      closeMobileDrawer();
+      if (state.user) switchAccount();
+      else openLogin();
+    });
     els.playModeBtn.addEventListener("click", cyclePlayMode);
     els.oneClickParseBtn.addEventListener("click", oneClickParseCurrent);
     els.sleepTimerBtn.addEventListener("click", cycleSleepTimer);
@@ -448,6 +612,51 @@
       loadTrack(song);
       els.queueDrawer.hidden = true;
     });
+    let queueDragIndex = -1;
+    els.queueList.addEventListener("dragstart", (event) => {
+      const item = event.target.closest("[data-queue-index]");
+      if (!item) return;
+      queueDragIndex = Number(item.dataset.queueIndex);
+      item.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      try {
+        event.dataTransfer.setData("text/plain", String(queueDragIndex));
+      } catch {
+        /* ignore */
+      }
+    });
+    els.queueList.addEventListener("dragover", (event) => {
+      if (queueDragIndex < 0) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      els.queueList.querySelectorAll(".queue-item").forEach((item) => item.classList.remove("drag-over"));
+      const target = event.target.closest("[data-queue-index]");
+      target?.classList.add("drag-over");
+    });
+    els.queueList.addEventListener("drop", (event) => {
+      if (queueDragIndex < 0) return;
+      event.preventDefault();
+      const target = event.target.closest("[data-queue-index]");
+      if (!target) return;
+      const dropIndex = Number(target.dataset.queueIndex);
+      if (!Number.isInteger(dropIndex) || dropIndex === queueDragIndex) return;
+      const [moved] = state.queue.splice(queueDragIndex, 1);
+      state.queue.splice(dropIndex, 0, moved);
+      if (state.queueIndex === queueDragIndex) state.queueIndex = dropIndex;
+      else if (queueDragIndex < state.queueIndex && dropIndex >= state.queueIndex) state.queueIndex -= 1;
+      else if (queueDragIndex > state.queueIndex && dropIndex <= state.queueIndex) state.queueIndex += 1;
+      queueDragIndex = -1;
+      renderQueue();
+      savePlayback();
+      showToast("播放队列顺序已更新");
+    });
+    els.queueList.addEventListener("dragend", () => {
+      queueDragIndex = -1;
+      els.queueList.querySelectorAll(".queue-item").forEach((item) => {
+        item.classList.remove("dragging");
+        item.classList.remove("drag-over");
+      });
+    });
 
     audio.addEventListener("loadedmetadata", () => {
       state.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -476,7 +685,11 @@
     audio.addEventListener("timeupdate", () => {
       updateProgressUI(audio.currentTime || 0, state.duration);
       updateActiveLyric(audio.currentTime || 0);
+      scheduleSavePlayback();
     });
+
+    audio.addEventListener("seeking", scheduleSavePlayback);
+    audio.addEventListener("volumechange", scheduleSavePlayback);
 
     audio.addEventListener("play", () => {
       els.player.classList.add("is-playing");
@@ -511,7 +724,22 @@
 
       if (event.key === "Escape") {
         closeSongContextMenu();
+        closeMobileDrawer();
         if (!els.loginModal.hidden) closeLogin();
+        const openModal = document.querySelector(".app-modal:not([hidden])");
+        if (openModal) {
+          openModal.hidden = true;
+          state.comments = null;
+          if (openModal.id === "mvModal") {
+            try {
+              els.mvVideo.pause();
+              els.mvVideo.removeAttribute("src");
+              els.mvVideo.load();
+            } catch {
+              /* ignore */
+            }
+          }
+        }
         if (!els.queueDrawer.hidden) els.queueDrawer.hidden = true;
         else if (!els.nowPlaying.hidden) closeNowPlaying();
       }
@@ -526,6 +754,31 @@
       if (event.key === "/" && !typing) {
         event.preventDefault();
         els.searchInput.focus();
+      }
+
+      if (typing) return;
+
+      const key = event.key.toLowerCase();
+      if (key === "p") {
+        event.preventDefault();
+        if (els.nowPlaying.hidden) openNowPlaying();
+        else closeNowPlaying();
+      } else if (key === "l") {
+        event.preventDefault();
+        els.queueDrawer.hidden = !els.queueDrawer.hidden;
+        if (!els.queueDrawer.hidden) renderQueue();
+      } else if ((event.ctrlKey || event.metaKey) && event.code === "Space") {
+        event.preventDefault();
+        togglePlay();
+      } else if (event.altKey && event.key === "ArrowRight") {
+        event.preventDefault();
+        playAdjacent(1);
+      } else if (event.altKey && event.key === "ArrowLeft") {
+        event.preventDefault();
+        playAdjacent(-1);
+      } else if (key === "m") {
+        event.preventDefault();
+        els.muteBtn.click();
       }
     });
 
@@ -589,10 +842,17 @@
         cloud: "音乐云盘 · 声屿",
         queue: "播放队列 · 声屿",
         profile: "个人中心 · 声屿",
-        settings: "设置 · 声屿"
+        user: "用户主页 · 声屿",
+        settings: "设置 · 声屿",
+        fm: "私人漫游 · 声屿",
+        heart: "心动模式 · 声屿",
+        api: "API 控制台 · 声屿",
+        mv: "MV 播放 · 声屿"
       }[routeInfo.name] || "声屿 · 网易云音乐";
     document.title = pageTitle;
     els.queueDrawer.hidden = true;
+    closeAllModals();
+    closeMobileDrawer();
     els.page.scrollTop = 0;
     renderLoading();
 
@@ -607,13 +867,10 @@
         state.pageSongs = data.newSongs || [];
         renderHome(data);
       } else if (routeInfo.name === "discover") {
-        const [home, charts] = await Promise.all([
-          api("/api/home"),
-          api("/api/toplist").catch(() => ({ items: [] }))
-        ]);
+        const data = await api("/api/discover");
         if (seq !== state.routeSeq) return;
-        state.pageSongs = home.newSongs || [];
-        renderDiscover(home, charts.items || []);
+        state.pageSongs = data.newSongs || [];
+        renderDiscover(data, data.charts || []);
       } else if (routeInfo.name === "daily") {
         const data = await api("/api/daily");
         if (seq !== state.routeSeq) return;
@@ -657,29 +914,48 @@
         }
       } else if (routeInfo.name === "search") {
         if (routeInfo.q) recordSearch(routeInfo.q);
-        const type = [1, 10, 100, 1000].includes(routeInfo.type)
+        state.searchItems = [];
+        state.searchTotal = 0;
+        state.searchOffset = 0;
+        state.searchHasMore = false;
+        if (!routeInfo.q) {
+          const hot = await api("/api/search/hot").catch(() => ({ items: [] }));
+          if (seq !== state.routeSeq) return;
+          renderSearch(routeInfo, { items: [], hot: hot.items || [] });
+          return;
+        }
+        const type = SEARCH_TYPES.some((item) => item.type === routeInfo.type)
           ? routeInfo.type
           : 1;
         const data = await api(
-          `/api/search?q=${encodeURIComponent(routeInfo.q)}&type=${type}`
+          `/api/search?q=${encodeURIComponent(routeInfo.q)}&type=${type}&limit=40&offset=0`
         );
         if (seq !== state.routeSeq) return;
-        state.pageSongs = type === 1 ? data.items || [] : [];
+        state.searchItems = data.items || [];
+        state.searchTotal = data.total || 0;
+        state.searchOffset = state.searchItems.length;
+        state.searchHasMore = Boolean(data.hasMore);
+        state.pageSongs = type === 1 ? state.searchItems : [];
         renderSearch(routeInfo, data);
       } else if (routeInfo.name === "playlist") {
         const data = await api(
-          `/api/playlist?id=${encodeURIComponent(routeInfo.id)}`
+          `/api/playlist?id=${encodeURIComponent(routeInfo.id)}&limit=100&offset=0`
         );
         if (seq !== state.routeSeq) return;
-        state.pageSongs = data.songs || [];
-        renderPlaylistPage(data.playlist, data.songs || []);
+        state.playlistData = data.playlist;
+        state.playlistSongs = data.songs || [];
+        state.playlistOffset = state.playlistSongs.length;
+        state.playlistHasMore = Boolean(data.hasMore);
+        state.playlistSelected.clear();
+        state.pageSongs = state.playlistSongs;
+        renderPlaylistPage(data.playlist, state.playlistSongs);
       } else if (routeInfo.name === "artist") {
         const data = await api(
           `/api/artist?id=${encodeURIComponent(routeInfo.id)}`
         );
         if (seq !== state.routeSeq) return;
         state.pageSongs = data.songs || [];
-        renderArtistPage(data.artist, data.songs || []);
+        renderArtistPage(data.artist, data.songs || [], data);
       } else if (routeInfo.name === "album") {
         const data = await api(
           `/api/album?id=${encodeURIComponent(routeInfo.id)}`
@@ -687,18 +963,37 @@
         if (seq !== state.routeSeq) return;
         state.pageSongs = data.songs || [];
         renderAlbumPage(data.album, data.songs || []);
-      } else if (routeInfo.name === "liked") {
-        const data = await api("/api/liked");
+      } else if (routeInfo.name === "mv") {
+        const data = await api(`/api/mv?id=${encodeURIComponent(routeInfo.id)}`);
         if (seq !== state.routeSeq) return;
-        state.pageSongs = data.songs || [];
-        for (const song of data.songs || []) state.likedIds.add(song.id);
+        renderMvPage(data);
+      } else if (routeInfo.name === "fm") {
+        await loadFmPage(false);
+      } else if (routeInfo.name === "heart") {
+        state.pageSongs = [];
+        renderHeartPage();
+      } else if (routeInfo.name === "api") {
+        await loadApiCatalog();
+        renderApiConsole();
+      } else if (routeInfo.name === "liked") {
+        const data = await api("/api/liked?limit=200&offset=0");
+        if (seq !== state.routeSeq) return;
+        state.likedSongs = data.songs || [];
+        state.likedPlaylist = data.playlist;
+        state.likedOffset = state.likedSongs.length;
+        state.likedHasMore = Boolean(data.hasMore);
+        state.likedTotal = Number(data.total || state.likedSongs.length);
+        state.pageSongs = state.likedSongs;
+        for (const song of state.likedSongs) state.likedIds.add(song.id);
         renderCollectionPage({
           eyebrow: "MY FAVORITES",
           title: "喜欢的音乐",
-          subtitle: `${data.songs?.length || 0} 首歌曲`,
-          cover: data.playlist?.cover || data.songs?.[0]?.cover || "",
-          songs: data.songs || [],
-          playlist: data.playlist
+          subtitle: `${state.likedTotal} 首歌曲`,
+          cover: data.playlist?.cover || state.likedSongs[0]?.cover || "",
+          songs: state.likedSongs,
+          playlist: data.playlist,
+          hasMore: state.likedHasMore,
+          loadMoreType: "liked"
         });
       } else if (routeInfo.name === "recent") {
         state.pageSongs = getRecent();
@@ -718,23 +1013,13 @@
         state.favoritesArtists = artistData.items || [];
         renderFavoritesPage(state.favoritesPlaylists, state.favoritesArtists);
       } else if (routeInfo.name === "cloud") {
-        const cached = getCachedCloudSongs();
-        state.cloudSongs = cached;
-        state.cloudLoading = true;
-        renderCloudPage();
-        const data = await api("/api/cloud/songs");
-        if (seq !== state.routeSeq) return;
-        state.cloudSongs = data.items || [];
-        state.cloudLoading = false;
-        writeJsonPref("sy-cloud-cache", state.cloudSongs.slice(0, 300));
-        state.pageSongs = state.cloudSongs;
-        renderCloudPage();
+        await loadCloudPage(false);
       } else if (routeInfo.name === "queue") {
         state.pageSongs = state.queue.slice();
         renderQueuePage();
       } else if (routeInfo.name === "profile") {
         const [data, playlistData] = await Promise.all([
-          api("/api/user/profile"),
+          api("/api/user"),
           api("/api/user/playlists").catch(() => ({ items: [] }))
         ]);
         if (seq !== state.routeSeq) return;
@@ -743,7 +1028,14 @@
           state.profileTab = routeInfo.tab;
         }
         state.pageSongs = [];
-        renderProfilePage(data, playlistData.items || []);
+        renderProfilePage(data, playlistData.items || [], { mine: true });
+      } else if (routeInfo.name === "user") {
+        const data = await api(`/api/user?id=${encodeURIComponent(routeInfo.id)}`);
+        if (seq !== state.routeSeq) return;
+        state.profileData = data;
+        state.profileTab = "overview";
+        state.pageSongs = [];
+        renderProfilePage(data, data.playlists || [], { mine: false });
       } else if (routeInfo.name === "settings") {
         state.pageSongs = [];
         renderSettingsPage();
@@ -778,6 +1070,12 @@
         ? ""
         : routeInfo.name;
     document.querySelectorAll(".nav-item[data-route]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.route === activeName);
+    });
+    document.querySelectorAll(".mobile-tabbar [data-route]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.route === activeName);
+    });
+    document.querySelectorAll(".mobile-drawer-nav [data-route]").forEach((button) => {
       button.classList.toggle("active", button.dataset.route === activeName);
     });
     document
@@ -818,11 +1116,26 @@
   function showSongContextMenu(song, x, y) {
     state.contextSong = song;
     els.contextSongName.textContent = `${song.name} · ${song.artistText || "未知歌手"}`;
+    const removeButton = els.songContextMenu.querySelector(
+      '[data-context-action="remove-playlist"]'
+    );
+    if (removeButton) {
+      const canRemove =
+        state.route.name === "playlist" &&
+        Boolean(state.playlistData?.isMine);
+      removeButton.hidden = !canRemove;
+    }
     els.songContextMenu.hidden = false;
-    const width = 206;
-    const height = 230;
-    els.songContextMenu.style.left = `${Math.min(x, window.innerWidth - width - 10)}px`;
-    els.songContextMenu.style.top = `${Math.min(y, window.innerHeight - height - 10)}px`;
+    const width = 232;
+    const height = els.songContextMenu.offsetHeight || 420;
+    els.songContextMenu.style.left = `${Math.max(
+      8,
+      Math.min(x, window.innerWidth - width - 10)
+    )}px`;
+    els.songContextMenu.style.top = `${Math.max(
+      8,
+      Math.min(y, window.innerHeight - height - 10)
+    )}px`;
   }
 
   function closeSongContextMenu() {
@@ -830,15 +1143,267 @@
     els.songContextMenu.hidden = true;
   }
 
+  function insertPlayNext(song) {
+    if (!song?.id) return;
+    if (!state.queue.length) {
+      state.queue = [song];
+      state.queueIndex = 0;
+      updateQueueUI();
+      savePlayback();
+      showToast("已加入播放队列，将在稍后播放");
+      return;
+    }
+    const currentIndex =
+      state.queueIndex >= 0
+        ? state.queueIndex
+        : state.queue.findIndex((item) => item.id === state.current?.id);
+    const at = Math.max(0, currentIndex);
+    state.queue = state.queue.filter(
+      (item, index) => index === at || item.id !== song.id
+    );
+    state.queue.splice(at + 1, 0, { ...song });
+    updateQueueUI();
+    if (!els.queueDrawer.hidden) renderQueue();
+    savePlayback();
+    showToast(`下一首播放：${song.name}`);
+  }
+
+  function openSongDetail(song) {
+    if (!song) return;
+    const badges = song.badges || {};
+    const body = $("songDetailBody");
+    const qualityRows = PARSE_LEVELS.map((level) => {
+      const known = Object.prototype.hasOwnProperty.call(
+        song.qualities || {},
+        level.key
+      );
+      const available = known ? Boolean(song.qualities[level.key]) : null;
+      const supported =
+        available === null
+          ? LEVEL_ORDER.indexOf(level.key) <= LEVEL_ORDER.indexOf(song.maxLevel || "standard")
+          : available;
+      return `<div class="song-detail-quality ${supported ? "is-on" : "is-off"}">
+        <span><strong>${level.label}</strong><small>${level.hint}</small></span>
+        <em>${supported ? "支持" : "不支持"}</em>
+      </div>`;
+    }).join("");
+    body.innerHTML = `
+      <div class="song-detail-hero">
+        <img src="${esc(imgUrl(song.cover, 220))}" alt="" />
+        <div class="song-detail-copy">
+          <p class="eyebrow">TRACK</p>
+          <h2>${esc(song.name)}</h2>
+          <p>${esc(song.artistText)} · ${esc(song.album || "未知专辑")}</p>
+          <div class="song-detail-tags">
+            ${(badges.tags || []).map((tag) => `<span>${esc(tag)}</span>`).join("") || "<span>普通歌曲</span>"}
+          </div>
+        </div>
+      </div>
+      <div class="song-detail-grid">
+        <div><span>歌曲 ID</span><strong>${esc(song.id)}</strong></div>
+        <div><span>时长</span><strong>${formatTime((song.duration || 0) / 1000)}</strong></div>
+        <div><span>最高音质</span><strong>${esc(badges.maxLevelLabel || LEVEL_TAG[badges.maxLevel]?.text || "未知")}</strong></div>
+        <div><span>可播放</span><strong>${badges.canPlay === false ? "否" : "是"}</strong></div>
+        <div><span>可下载</span><strong>${badges.canDownload === false ? "否" : "是"}</strong></div>
+        <div><span>费用</span><strong>${badges.vip ? "VIP / 会员" : badges.paid ? "付费" : "免费"}</strong></div>
+      </div>
+      <div class="song-detail-section">
+        <h3>音质支持</h3>
+        <div class="song-detail-qualities">${qualityRows}</div>
+      </div>
+      <div class="song-detail-actions">
+        <button class="primary-button" data-detail-play type="button">${icon("play")}播放</button>
+        <button class="ghost-button" data-detail-parse type="button">${icon("wave")}解析全部音质</button>
+        <button class="ghost-button" data-detail-download type="button">${icon("download")}下载</button>
+        <button class="ghost-button" data-detail-like type="button">${icon("heart")}喜欢</button>
+      </div>`;
+    openAppModal("songDetail");
+    body.querySelector("[data-detail-play]").addEventListener("click", () => {
+      closeAppModal("songDetail");
+      state.pageSongs = [song];
+      playQueue([song], 0);
+    });
+    body.querySelector("[data-detail-parse]").addEventListener("click", () => {
+      closeAppModal("songDetail");
+      openSongParse(song.id);
+    });
+    body.querySelector("[data-detail-download]").addEventListener("click", () => {
+      openQualitySheet(song, "download");
+    });
+    body.querySelector("[data-detail-like]").addEventListener("click", () => {
+      toggleLike(song);
+    });
+  }
+
+  async function removeSongFromCurrentPlaylist(song) {
+    const playlist = state.playlistData;
+    if (!playlist?.id || !state.playlistData?.isMine) {
+      showToast("只有自己的歌单可以移除歌曲");
+      return;
+    }
+    if (!window.confirm(`从「${playlist.name}」移除《${song.name}》？`)) return;
+    try {
+      await postJson("/api/playlist/tracks", {
+        op: "del",
+        pid: playlist.id,
+        ids: [song.id]
+      });
+      state.playlistSongs = state.playlistSongs.filter(
+        (item) => item.id !== song.id
+      );
+      state.pageSongs = state.playlistSongs;
+      renderPlaylistPage(playlist, state.playlistSongs);
+      showToast("已从歌单移除");
+    } catch (error) {
+      showToast(error?.message || "移除失败");
+    }
+  }
+
+  function openQualitySheet(song, mode = "download") {
+    if (!song?.id) return;
+    if (mode === "cloud" && !state.user) {
+      openLogin();
+      return;
+    }
+    state.qualitySheetSong = song;
+    state.qualitySheetMode = mode;
+    const modal = $("qualitySheetModal");
+    const title = $("qualitySheetTitle");
+    const eyebrow = $("qualitySheetEyebrow");
+    const songBox = $("qualitySheetSong");
+    const options = $("qualitySheetOptions");
+    if (!modal || !options) return;
+    eyebrow.textContent =
+      mode === "cloud" ? "SAVE TO CLOUD" : mode === "batch" ? "BATCH DOWNLOAD" : "DOWNLOAD";
+    title.textContent =
+      mode === "cloud"
+        ? "选择转存音质"
+        : mode === "batch"
+          ? `批量下载 ${state.batchDownloadSongs?.length || 0} 首`
+          : "选择下载音质";
+    const tag = LEVEL_TAG[song.maxLevel];
+    songBox.innerHTML = `
+      <img src="${esc(imgUrl(song.cover, 100))}" alt="" />
+      <div><strong>${esc(song.name)}</strong><span>${esc(song.artistText)} · ${esc(song.album || "未知专辑")}</span>
+      <small>最高音质 ${tag?.text || "未知"} · ${song.badges?.vip ? "VIP 歌曲" : song.badges?.paid ? "付费歌曲" : "免费歌曲"}</small></div>`;
+    const levels = ["jymaster", "hires", "lossless", "exhigh", "higher", "standard"];
+    options.innerHTML = levels
+      .map((level) => {
+        const info = QUALITY[level];
+        const available =
+          !song.badges || song.badges.maxLevel
+            ? LEVEL_ORDER.indexOf(level) <=
+              LEVEL_ORDER.indexOf(song.maxLevel || "standard")
+            : true;
+        return `<button class="quality-option ${available ? "" : "is-locked"}" data-quality-action="${mode}" data-level="${level}" type="button">
+          <span><strong>${info.label}</strong><small>${info.detail}</small></span>
+          <em>${available ? (mode === "cloud" ? "转存" : "下载") : "账号权限未知"}</em>
+        </button>`;
+      })
+      .join("");
+    openAppModal("qualitySheet");
+  }
+
+  async function runQualityAction(button) {
+    const mode = button.dataset.qualityAction;
+    const level = button.dataset.level;
+    const song = state.qualitySheetSong;
+    if (!song) return;
+    if (mode === "download") {
+      const a = document.createElement("a");
+      a.href = `/api/download?id=${encodeURIComponent(song.id)}&level=${encodeURIComponent(level)}`;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      closeAppModal("qualitySheet");
+      showToast("已开始下载，若浏览器拦截请允许多文件下载");
+      return;
+    }
+    if (mode === "batch") {
+      const list = state.batchDownloadSongs || [];
+      closeAppModal("qualitySheet");
+      if (!list.length) return;
+      showToast(`开始批量下载 ${list.length} 首，浏览器可能询问是否允许多文件下载`);
+      list.forEach((item, index) => {
+        setTimeout(() => {
+          const a = document.createElement("a");
+          a.href = `/api/download?id=${encodeURIComponent(item.id)}&level=${encodeURIComponent(level)}`;
+          a.download = "";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }, index * 1300);
+      });
+      return;
+    }
+    button.disabled = true;
+    const original = button.innerHTML;
+    button.innerHTML = "<span><strong>正在转存…</strong><small>请稍候，大文件需要一点时间</small></span>";
+    try {
+      await postJson("/api/cloud/import", { id: song.id, level });
+      showToast("已转存到音乐云盘");
+      closeAppModal("qualitySheet");
+    } catch (error) {
+      showToast(error?.message || "转存失败");
+      button.disabled = false;
+      button.innerHTML = original;
+    }
+  }
+
+  function runPlaylistBatchDownload() {
+    const isParsePage = state.route.name === "parse";
+    const allSongs = isParsePage
+      ? state.parsePlaylistResult?.songs || []
+      : state.playlistSongs;
+    const selected = isParsePage ? state.parseSelected : state.playlistSelected;
+    let list = allSongs.filter((song) => selected.has(String(song.id)));
+    if (!list.length) list = allSongs.slice();
+    if (!list.length) {
+      showToast("没有可下载的歌曲");
+      return;
+    }
+    if (list.length > 50) {
+      showToast("单次最多下载 50 首，已选择前 50 首");
+      list = list.slice(0, 50);
+    }
+    state.batchDownloadSongs = list;
+    openQualitySheet(list[0], "batch");
+  }
+
   function onContextMenuClick(event) {
     const button = event.target.closest("[data-context-action]");
     if (!button || !state.contextSong) return;
     const song = state.contextSong;
     const action = button.dataset.contextAction;
-    if (action === "parse") {
+    if (action === "play-next") {
+      insertPlayNext(song);
+    } else if (action === "like") {
+      toggleLike(song);
+    } else if (action === "parse") {
       openSongParse(song.id);
     } else if (action === "add-to-playlist") {
       openAddToPlaylist(song);
+    } else if (action === "details") {
+      openSongDetail(song);
+    } else if (action === "artist") {
+      const artistId = song.artistIds?.[0] || song.artistId;
+      if (artistId) navigate(`artist/${artistId}`);
+      else showToast("没有找到歌手信息");
+    } else if (action === "album") {
+      if (song.albumId) navigate(`album/${song.albumId}`);
+      else showToast("没有找到专辑信息");
+    } else if (action === "comments") {
+      openComments(song, "music");
+    } else if (action === "mv") {
+      if (song.mvid) openMv(song.mvid);
+      else showToast("这首歌没有 MV");
+    } else if (action === "download") {
+      openQualitySheet(song, "download");
+    } else if (action === "cloud") {
+      openQualitySheet(song, "cloud");
+    } else if (action === "remove-playlist") {
+      removeSongFromCurrentPlaylist(song);
     } else if (action === "copy-id") {
       copyText(String(song.id), "歌曲 ID 已复制");
     } else if (action === "copy-link") {
@@ -852,46 +1417,64 @@
     closeSongContextMenu();
   }
 
-  async function openAddToPlaylist(song) {
+  async function openAddToPlaylist(song, batchIds = null) {
     if (!state.user) {
       openLogin();
       return;
     }
     state.addToPlaylistSong = song;
+    state.addToPlaylistIds = Array.isArray(batchIds) && batchIds.length
+      ? batchIds.map(String)
+      : [String(song.id)];
     els.addToPlaylistList.innerHTML = '<div class="parse-loading" style="min-height:100px;border:0"><span class="spinner"></span><span>正在读取歌单…</span></div>';
     openAppModal("addToPlaylist");
     try {
       const data = await api("/api/user/playlists");
       const items = data.items || [];
-      els.addToPlaylistList.innerHTML = items.length
-        ? items
-            .map(
-              (playlist) => `
+      const createRow = `<button class="add-playlist-row add-playlist-new" data-add-to-new type="button"><span class="add-playlist-plus">${icon("plus")}</span><span><strong>新建歌单</strong><small>创建后自动加入所选歌曲</small></span></button>`;
+      els.addToPlaylistList.innerHTML =
+        createRow +
+        (items.length
+          ? items
+              .map(
+                (playlist) => `
               <button class="add-playlist-row" data-add-to-pid="${esc(playlist.id)}" type="button">
                 <img src="${esc(imgUrl(playlist.cover, 60))}" alt="" />
                 <span><strong>${esc(playlist.name)}</strong><small>${playlist.trackCount || 0} 首</small></span>
               </button>`
-            )
-            .join("")
-        : '<div class="parse-empty">还没有可添加的歌单</div>';
+              )
+              .join("")
+          : '<div class="parse-empty">还没有可添加的歌单</div>');
     } catch (error) {
       els.addToPlaylistList.innerHTML = `<div class="parse-error">${esc(error?.message || "歌单加载失败")}</div>`;
     }
   }
 
   async function onAddToPlaylistClick(event) {
+    if (event.target.closest("[data-add-to-new]")) {
+      closeAppModal("addToPlaylist");
+      state.pendingAddSongs = state.addToPlaylistIds || [];
+      openPlaylistModal(null);
+      return;
+    }
     const row = event.target.closest("[data-add-to-pid]");
     if (!row || !state.addToPlaylistSong) return;
     const pid = row.dataset.addToPid;
+    const ids = state.addToPlaylistIds?.length
+      ? state.addToPlaylistIds
+      : [state.addToPlaylistSong.id];
     row.disabled = true;
     try {
       await postJson("/api/playlist/tracks", {
         op: "add",
         pid,
-        ids: [state.addToPlaylistSong.id]
+        ids
       });
-      showToast("已添加到歌单");
+      showToast(ids.length > 1 ? `已添加 ${ids.length} 首歌曲` : "已添加到歌单");
       closeAppModal("addToPlaylist");
+      if (state.route.name === "playlist" && String(state.route.id) === String(pid)) {
+        loadMorePlaylistPage(true);
+      }
     } catch (error) {
       showToast(error?.message || "添加失败");
       row.disabled = false;
@@ -968,7 +1551,7 @@
 
     const matchCloud = event.target.closest("[data-cloud-match]");
     if (matchCloud) {
-      matchCloudSong(Number(matchCloud.dataset.cloudMatch), matchCloud);
+      openCloudMatchDialog(Number(matchCloud.dataset.cloudMatch));
       return;
     }
 
@@ -1200,6 +1783,24 @@
       return;
     }
 
+    const mv = event.target.closest("[data-mv]");
+    if (mv) {
+      navigate(`mv/${mv.dataset.mv}`);
+      return;
+    }
+
+    const userProfile = event.target.closest("[data-user-profile]");
+    if (userProfile) {
+      navigate(`user/${userProfile.dataset.userProfile}`);
+      return;
+    }
+
+    const radio = event.target.closest("[data-radio]");
+    if (radio) {
+      showToast("电台详情接口已接入 API 控制台，可在其中查看完整数据");
+      return;
+    }
+
     const nav = event.target.closest("[data-nav]");
     if (nav) {
       navigate(nav.dataset.nav);
@@ -1219,6 +1820,15 @@
       const q = searchHistory.dataset.searchHistory;
       recordSearch(q);
       navigate(`search?q=${encodeURIComponent(q)}`);
+      return;
+    }
+
+    const clearSearchHistory = event.target.closest("[data-clear-search-history]");
+    if (clearSearchHistory) {
+      localStorage.removeItem("sy-search-history");
+      state.searchHistory = [];
+      renderSearch(state.route, { items: state.searchItems, hot: [] });
+      showToast("搜索历史已清空");
       return;
     }
 
@@ -1280,6 +1890,257 @@
     const queueItem = event.target.closest("[data-queue-index]");
     if (queueItem) {
       playIndex(Number(queueItem.dataset.queueIndex));
+      return;
+    }
+
+    const qualityAction = event.target.closest("[data-quality-action]");
+    if (qualityAction) {
+      runQualityAction(qualityAction);
+      return;
+    }
+
+    const songMore = event.target.closest("[data-song-more]");
+    if (songMore) {
+      event.stopPropagation();
+      event.preventDefault();
+      const id = songMore.dataset.songMore;
+      const song =
+        state.pageSongs.find((item) => item.id === id) ||
+        state.queue.find((item) => item.id === id) ||
+        state.cloudSongs.find((item) => item.id === id) ||
+        (state.current?.id === id ? state.current : null);
+      if (song) {
+        const rect = songMore.getBoundingClientRect();
+        showSongContextMenu(song, rect.right - 8, rect.bottom + 6);
+      }
+      return;
+    }
+
+    const playNextBtn = event.target.closest("[data-play-next]");
+    if (playNextBtn) {
+      const id = playNextBtn.dataset.playNext;
+      const song =
+        state.pageSongs.find((item) => item.id === id) ||
+        state.queue.find((item) => item.id === id) ||
+        state.cloudSongs.find((item) => item.id === id);
+      if (song) insertPlayNext(song);
+      return;
+    }
+
+    const applyPlaylistEdit = event.target.closest("[data-playlist-edit]");
+    if (applyPlaylistEdit) {
+      openPlaylistModal(state.playlistData || null);
+      return;
+    }
+
+    const deletePlaylistBtn = event.target.closest("[data-playlist-delete]");
+    if (deletePlaylistBtn) {
+      deleteCurrentPlaylist();
+      return;
+    }
+
+    const playlistSelectAll = event.target.closest("[data-playlist-select-all]");
+    if (playlistSelectAll) {
+      const allSelected =
+        state.playlistSelected.size === state.playlistSongs.length &&
+        state.playlistSongs.length > 0;
+      state.playlistSelected = allSelected
+        ? new Set()
+        : new Set(state.playlistSongs.map((song) => String(song.id)));
+      renderPlaylistPage(state.playlistData, state.playlistSongs);
+      return;
+    }
+
+    const playlistBatchAdd = event.target.closest("[data-playlist-batch-add]");
+    if (playlistBatchAdd) {
+      const ids = [...state.playlistSelected];
+      if (!ids.length) {
+        showToast("请先选择歌曲");
+        return;
+      }
+      const song =
+        state.playlistSongs.find((item) => String(item.id) === ids[0]) || null;
+      if (!song) return;
+      openAddToPlaylist(song, ids);
+      return;
+    }
+
+    const playlistBatchRemove = event.target.closest("[data-playlist-batch-remove]");
+    if (playlistBatchRemove) {
+      batchRemovePlaylistTracks();
+      return;
+    }
+
+    const playlistBatchParse = event.target.closest("[data-playlist-batch-parse]");
+    if (playlistBatchParse) {
+      runPlaylistBatchDownload();
+      return;
+    }
+
+    const playlistShare = event.target.closest("[data-playlist-share]");
+    if (playlistShare && state.playlistData) {
+      copyText(
+        `https://music.163.com/#/playlist?id=${encodeURIComponent(state.playlistData.id)}`,
+        "歌单分享链接已复制"
+      );
+      return;
+    }
+
+    const playlistRefresh = event.target.closest("[data-playlist-refresh]");
+    if (playlistRefresh) {
+      loadMorePlaylistPage(true);
+      showToast("正在刷新歌单…");
+      return;
+    }
+
+    const loadMoreSearch = event.target.closest("[data-load-more-search]");
+    if (loadMoreSearch) {
+      loadMoreSearchPage();
+      return;
+    }
+
+    const loadMorePlaylist = event.target.closest("[data-load-more-playlist]");
+    if (loadMorePlaylist) {
+      loadMorePlaylistPage();
+      return;
+    }
+
+    const loadMoreCloud = event.target.closest("[data-load-more-cloud]");
+    if (loadMoreCloud) {
+      loadCloudPage(true);
+      return;
+    }
+
+    const loadMoreLiked = event.target.closest("[data-load-more-liked]");
+    if (loadMoreLiked) {
+      loadMoreLikedSongs(loadMoreLiked);
+      return;
+    }
+
+    const cloudDownload = event.target.closest("[data-cloud-download]");
+    if (cloudDownload) {
+      const id = cloudDownload.dataset.cloudDownload;
+      const a = document.createElement("a");
+      a.href = `/api/cloud/download?id=${encodeURIComponent(id)}`;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast("已开始下载云盘歌曲");
+      return;
+    }
+
+    const cloudMatchId = event.target.closest("[data-cloud-match-id]");
+    if (cloudMatchId) {
+      openCloudMatchDialog(Number(cloudMatchId.dataset.cloudMatchId));
+      return;
+    }
+
+    const cloudSearchClear = event.target.closest("[data-cloud-search-clear]");
+    if (cloudSearchClear) {
+      state.cloudQuery = "";
+      loadCloudPage(false);
+      return;
+    }
+
+    const profileEditBtn = event.target.closest("[data-profile-edit]");
+    if (profileEditBtn) {
+      openProfileEdit();
+      return;
+    }
+
+    const avatarPick = event.target.closest("[data-avatar-pick]");
+    if (avatarPick) {
+      $("profileAvatarFile")?.click();
+      return;
+    }
+
+    const parseLevel = event.target.closest("[data-parse-level]");
+    if (parseLevel) {
+      state.parseLevel = parseLevel.dataset.parseLevel;
+      writePref("sy-parse-level", state.parseLevel);
+      renderParsePage();
+      return;
+    }
+
+    const parseBatchDownload = event.target.closest("[data-parse-batch-download]");
+    if (parseBatchDownload) {
+      runPlaylistBatchDownload();
+      return;
+    }
+
+    const parseSelectAll = event.target.closest("[data-parse-select-all]");
+    if (parseSelectAll) {
+      const songs = state.parsePlaylistResult?.songs || [];
+      const all = state.parseSelected.size === songs.length && songs.length > 0;
+      state.parseSelected = all
+        ? new Set()
+        : new Set(songs.map((song) => String(song.id)));
+      const container = $("parsePlaylistResult");
+      if (container) {
+        container.innerHTML = renderParsePlaylistResult(state.parsePlaylistResult);
+      }
+      return;
+    }
+
+    const loadMoreParse = event.target.closest("[data-load-more-parse]");
+    if (loadMoreParse) {
+      loadMoreParsePlaylist();
+      return;
+    }
+
+    const loadArtistSongs = event.target.closest("[data-load-artist-songs]");
+    if (loadArtistSongs) {
+      loadMoreArtistSongs(loadArtistSongs);
+      return;
+    }
+
+    const fmRefresh = event.target.closest("[data-fm-refresh]");
+    if (fmRefresh) {
+      loadFmPage(true);
+      return;
+    }
+
+    const heartStart = event.target.closest("[data-heart-start]");
+    if (heartStart) {
+      startHeartMode();
+      return;
+    }
+
+    const apiSelect = event.target.closest("[data-api-path]");
+    if (apiSelect) {
+      state.apiSelected = (state.apiCatalog || []).find(
+        (item) => `${item.method} ${item.path}` === apiSelect.dataset.apiPath
+      ) || null;
+      state.apiResult = null;
+      renderApiConsole();
+      return;
+    }
+
+    const apiCategory = event.target.closest("[data-api-category]");
+    if (apiCategory) {
+      state.apiCategory = apiCategory.dataset.apiCategory;
+      renderApiConsole();
+      return;
+    }
+
+    const apiRun = event.target.closest("[data-api-run]");
+    if (apiRun) {
+      runApiConsole();
+      return;
+    }
+
+    const copyApiPath = event.target.closest("[data-copy-api-path]");
+    if (copyApiPath) {
+      if (state.apiSelected) {
+        copyText(`${state.apiSelected.method} ${state.apiSelected.path}`, "接口路径已复制");
+      }
+      return;
+    }
+
+    const back = event.target.closest("[data-back]");
+    if (back) {
+      history.back();
       return;
     }
 
@@ -1389,14 +2250,30 @@
     els.page.innerHTML = `
       <div class="page-inner">
         <div class="page-head">
-          <div><p class="eyebrow">DISCOVER / EXPLORE</p><h1>发现音乐</h1><p class="sub">从歌单、排行榜和新歌里找到下一首单曲循环</p></div>
+          <div><p class="eyebrow">DISCOVER / EXPLORE</p><h1>发现音乐</h1><p class="sub">从歌单、排行榜、新歌、新专辑和歌手里找到下一首单曲循环</p></div>
+          <button class="primary-button" data-nav="fm" type="button">${icon("spark")}开始私人漫游</button>
         </div>
-        <div class="section-head"><div><h2>推荐歌单</h2><p>编辑挑选的今日歌单</p></div></div>
+        <div class="section-head"><div><h2>推荐歌单</h2><p>编辑挑选的今日歌单</p></div><button class="section-more" data-nav="search" type="button">搜索歌单</button></div>
         ${renderPlaylistGrid(home.playlists || [], 10)}
         <div class="section-head"><div><h2>排行榜</h2><p>正在流行的声音</p></div><button class="section-more" data-nav="toplist" type="button">全部榜单</button></div>
-        ${renderChartGrid(charts.slice(0, 3))}
+        ${renderChartGrid((charts || []).slice(0, 3))}
         <div class="section-head"><div><h2>新歌速递</h2><p>最近上新的歌曲</p></div></div>
         ${renderSongTable(home.newSongs || [])}
+        ${
+          home.albums?.length
+            ? `<div class="section-head"><div><h2>新碟上架</h2><p>刚刚发行的专辑</p></div><button class="section-more" data-nav="search" type="button">搜索专辑</button></div>${renderAlbumGrid(home.albums.slice(0, 10))}`
+            : ""
+        }
+        ${
+          home.artists?.length
+            ? `<div class="section-head"><div><h2>热门歌手</h2><p>正在被更多人听见</p></div></div>${renderArtistGrid(home.artists.slice(0, 10))}`
+            : ""
+        }
+        ${
+          home.mvs?.length
+            ? `<div class="section-head"><div><h2>推荐 MV</h2><p>用画面听歌</p></div><button class="section-more" data-nav="search" type="button">搜索 MV</button></div>${renderMvGrid(home.mvs.slice(0, 8))}`
+            : ""
+        }
       </div>`;
   }
 
@@ -1411,24 +2288,129 @@
   }
 
   function renderPlaylistPage(playlist, songs) {
+    const selectedCount = state.playlistSelected.size;
+    const isMine = Boolean(playlist.isMine);
+    const canEdit = Boolean(playlist.canEdit);
+    const allSelected =
+      songs.length > 0 && selectedCount === songs.length;
     els.page.innerHTML = `
       <div class="page-inner">
         ${renderDetailHeader({
           eyebrow: "PLAYLIST",
           title: playlist.name,
           cover: playlist.cover,
-          meta: `${playlist.creator} · ${formatCount(playlist.playCount)} 次播放 · ${playlist.trackCount} 首`,
+          meta: `${playlist.creator} · ${formatCount(playlist.playCount)} 次播放 · ${playlist.trackCount || songs.length} 首`,
           description: playlist.description,
           playlistId: playlist.id,
           parsePlaylistId: playlist.id,
-          collectPlaylistId: playlist.id,
+          collectPlaylistId: playlist.isMine ? "" : playlist.id,
           collected: playlist.subscribed
         })}
-        ${renderSongTable(songs)}
+        ${playlist.tags?.length ? `<div class="playlist-tags">${playlist.tags.map((tag) => `<span>${esc(tag)}</span>`).join("")}</div>` : ""}
+        <div class="playlist-owner-actions">
+          ${canEdit ? `<button class="ghost-button" data-playlist-edit type="button">${icon("settings")}编辑歌单信息</button>` : ""}
+          ${canEdit ? `<button class="ghost-button danger" data-playlist-delete type="button">${icon("trash")}删除歌单</button>` : ""}
+          <button class="ghost-button" data-playlist-batch-parse type="button">${icon("download")}批量下载选中</button>
+          <button class="ghost-button" data-playlist-select-all type="button">${allSelected ? "取消全选" : "全选"}</button>
+          <button class="ghost-button" data-playlist-share type="button">${icon("link")}复制分享链接</button>
+          <button class="ghost-button" data-playlist-refresh type="button">${icon("refresh")}刷新</button>
+          <span class="playlist-selected-count">已选 ${selectedCount} 首</span>
+        </div>
+        ${
+          selectedCount
+            ? `<div class="playlist-batch-bar">
+                <span>已选择 ${selectedCount} 首</span>
+                <button class="ghost-button" data-playlist-batch-add type="button">${icon("plus")}加入其他歌单</button>
+                ${canEdit ? `<button class="ghost-button danger" data-playlist-batch-remove type="button">${icon("trash")}从歌单移除</button>` : ""}
+                <button class="primary-button" data-playlist-batch-parse type="button">${icon("download")}下载</button>
+              </div>`
+            : `<div class="playlist-batch-bar" hidden>
+                <span>已选择 0 首</span>
+                <button class="ghost-button" data-playlist-batch-add type="button">${icon("plus")}加入其他歌单</button>
+                ${canEdit ? `<button class="ghost-button danger" data-playlist-batch-remove type="button">${icon("trash")}从歌单移除</button>` : ""}
+                <button class="primary-button" data-playlist-batch-parse type="button">${icon("download")}下载</button>
+              </div>`
+        }
+        ${renderSongTable(songs, { selectable: true })}
+        ${
+          state.playlistHasMore
+            ? `<div class="load-more-wrap"><button class="load-more-button" data-load-more-playlist type="button">加载更多歌曲 · 已显示 ${songs.length} / ${playlist.trackCount || songs.length}</button></div>`
+            : `<p class="list-end">已加载全部 ${songs.length} 首歌曲</p>`
+        }
       </div>`;
   }
 
-  function renderArtistPage(artist, songs) {
+  async function loadMorePlaylistPage(reload = false) {
+    if (state.playlistLoading || !state.playlistData) return;
+    state.playlistLoading = true;
+    try {
+      const offset = reload ? 0 : state.playlistOffset;
+      const data = await api(
+        `/api/playlist?id=${encodeURIComponent(state.playlistData.id)}&limit=100&offset=${offset}`
+      );
+      const incoming = data.songs || [];
+      state.playlistData = data.playlist;
+      state.playlistSongs = reload
+        ? incoming
+        : [...state.playlistSongs, ...incoming.filter((song) => !state.playlistSongs.some((item) => item.id === song.id))];
+      state.playlistOffset = state.playlistSongs.length;
+      state.playlistHasMore = Boolean(data.hasMore);
+      state.pageSongs = state.playlistSongs;
+      renderPlaylistPage(state.playlistData, state.playlistSongs);
+    } catch (error) {
+      showToast(error?.message || "加载更多失败");
+    } finally {
+      state.playlistLoading = false;
+    }
+  }
+
+  async function deleteCurrentPlaylist() {
+    const playlist = state.playlistData;
+    if (!playlist?.id || !playlist.isMine) {
+      showToast("只有自己的歌单可以删除");
+      return;
+    }
+    if (!window.confirm(`删除歌单「${playlist.name}」？此操作不可撤销。`)) return;
+    try {
+      await postJson("/api/playlist/delete", { id: playlist.id });
+      showToast("歌单已删除");
+      state.playlistData = null;
+      state.playlistSongs = [];
+      navigate("favorites");
+    } catch (error) {
+      showToast(error?.message || "删除失败");
+    }
+  }
+
+  async function batchRemovePlaylistTracks() {
+    const ids = [...state.playlistSelected];
+    if (!ids.length) {
+      showToast("请先选择歌曲");
+      return;
+    }
+    if (!window.confirm(`从歌单移除 ${ids.length} 首歌曲？`)) return;
+    try {
+      await postJson("/api/playlist/tracks", {
+        op: "del",
+        pid: state.playlistData.id,
+        ids
+      });
+      state.playlistSongs = state.playlistSongs.filter(
+        (song) => !state.playlistSelected.has(String(song.id))
+      );
+      state.playlistSelected.clear();
+      state.pageSongs = state.playlistSongs;
+      renderPlaylistPage(state.playlistData, state.playlistSongs);
+      showToast("已移除所选歌曲");
+    } catch (error) {
+      showToast(error?.message || "移除失败");
+    }
+  }
+
+  function renderArtistPage(artist, songs, extra = {}) {
+    state.artistCurrent = artist;
+    state.artistSongs = songs.slice();
+    state.artistExtra = extra;
     els.page.innerHTML = `
       <div class="page-inner">
         <div class="detail-header">
@@ -1445,8 +2427,46 @@
             </div>
           </div>
         </div>
+        <div class="section-head"><div><h2>热门歌曲</h2><p>${songs.length} 首</p></div></div>
         ${renderSongTable(songs)}
+        ${
+          songs.length >= 50
+            ? `<div class="load-more-wrap"><button class="load-more-button" data-load-artist-songs type="button">加载更多歌曲</button></div>`
+            : ""
+        }
+        ${
+          extra.albums?.length
+            ? `<div class="section-head"><div><h2>专辑</h2><p>${extra.albums.length} 张</p></div></div>${renderAlbumGrid(extra.albums)}`
+            : ""
+        }
+        ${
+          extra.mvs?.length
+            ? `<div class="section-head"><div><h2>MV</h2><p>${extra.mvs.length} 个</p></div></div>${renderMvGrid(extra.mvs)}`
+            : ""
+        }
       </div>`;
+  }
+
+  async function loadMoreArtistSongs(button) {
+    if (!state.artistCurrent?.id) return;
+    button.disabled = true;
+    button.textContent = "加载中…";
+    try {
+      const data = await api(
+        `/api/artist/songs?id=${encodeURIComponent(state.artistCurrent.id)}&limit=100&offset=${state.artistSongs.length}`
+      );
+      const existing = new Set(state.artistSongs.map((song) => song.id));
+      state.artistSongs = [
+        ...state.artistSongs,
+        ...(data.songs || []).filter((song) => !existing.has(song.id))
+      ];
+      state.pageSongs = state.artistSongs;
+      renderArtistPage(state.artistCurrent, state.artistSongs, state.artistExtra || {});
+    } catch (error) {
+      showToast(error?.message || "加载更多失败");
+      button.disabled = false;
+      button.textContent = "加载更多歌曲";
+    }
   }
 
   function renderAlbumPage(album, songs) {
@@ -1470,7 +2490,7 @@
   }
 
 
-  function renderCollectionPage({ eyebrow, title, subtitle, cover, songs, playlist }) {
+  function renderCollectionPage({ eyebrow, title, subtitle, cover, songs, playlist, hasMore, loadMoreType }) {
     els.page.innerHTML = `
       <div class="page-inner">
         ${renderDetailHeader({
@@ -1482,7 +2502,49 @@
           playlistId: playlist?.id || ""
         })}
         ${renderSongTable(songs)}
+        ${
+          hasMore
+            ? `<div class="load-more-wrap"><button class="load-more-button" data-load-more-${loadMoreType || "collection"} type="button">加载更多歌曲</button></div>`
+            : songs.length
+              ? '<p class="list-end">已加载全部歌曲</p>'
+              : ""
+        }
       </div>`;
+  }
+
+  async function loadMoreLikedSongs(button) {
+    if (!state.likedHasMore) return;
+    button.disabled = true;
+    button.textContent = "加载中…";
+    try {
+      const data = await api(
+        `/api/liked?limit=200&offset=${state.likedOffset}`
+      );
+      const existing = new Set(state.likedSongs.map((song) => song.id));
+      state.likedSongs = [
+        ...state.likedSongs,
+        ...(data.songs || []).filter((song) => !existing.has(song.id))
+      ];
+      state.likedOffset = state.likedSongs.length;
+      state.likedHasMore = Boolean(data.hasMore);
+      state.likedTotal = Number(data.total || state.likedSongs.length);
+      state.pageSongs = state.likedSongs;
+      for (const song of state.likedSongs) state.likedIds.add(song.id);
+      renderCollectionPage({
+        eyebrow: "MY FAVORITES",
+        title: "喜欢的音乐",
+        subtitle: `${state.likedTotal} 首歌曲`,
+        cover: state.likedPlaylist?.cover || state.likedSongs[0]?.cover || "",
+        songs: state.likedSongs,
+        playlist: state.likedPlaylist,
+        hasMore: state.likedHasMore,
+        loadMoreType: "liked"
+      });
+    } catch (error) {
+      showToast(error?.message || "加载更多失败");
+      button.disabled = false;
+      button.textContent = "加载更多歌曲";
+    }
   }
 
   function renderRecentPage() {
@@ -1552,15 +2614,19 @@
   }
 
 
-  function renderProfilePage(data, playlists) {
+  function renderProfilePage(data, playlists, options = {}) {
+    const mine = options.mine !== false;
     state.favoritesPlaylists = playlists || [];
     state.profileData = data;
     const profile = data.profile || {};
     const sub = data.subcount || {};
+    const detail = data.detail || {};
     const tab = state.profileTab || "overview";
+    const level = profile.level || detail.level || 0;
+    const listenSongs = profile.listenSongs || detail.listenSongs || 0;
     const tabContent =
       tab === "playlists"
-        ? `<div class="section-head"><div><h2>我的歌单</h2><p>创建和收藏的歌单</p></div><button class="section-more" data-create-playlist type="button">+ 新建歌单</button></div>${renderOwnPlaylistList(playlists)}`
+        ? `<div class="section-head"><div><h2>${mine ? "我的歌单" : "TA 的歌单"}</h2><p>创建和收藏的歌单</p></div>${mine ? `<button class="section-more" data-create-playlist type="button">+ 新建歌单</button>` : ""}</div>${renderOwnPlaylistList(playlists, mine)}`
         : tab === "favorites"
           ? `<div class="center-grid">
               <button class="center-card" data-nav="favorites" type="button"><span>${icon("star")}</span><strong>我的收藏</strong><small>${formatCount(sub.subPlaylistCount || 0)} 个歌单 · ${formatCount(sub.artistCount || 0)} 位歌手</small></button>
@@ -1598,19 +2664,25 @@
 
     els.page.innerHTML = `
       <div class="page-inner">
-        <div class="profile-hero">
-          <span class="profile-avatar"><img src="${esc(imgUrl(profile.avatarUrl, 200))}" alt="" /></span>
+        <div class="profile-hero" style="${profile.backgroundUrl ? `--profile-bg:url('${esc(profile.backgroundUrl)}')` : ""}">
+          <div class="profile-hero-bg"></div>
+          <span class="profile-avatar">
+            <img src="${esc(imgUrl(profile.avatarUrl, 240))}" alt="" />
+            ${mine ? `<button class="avatar-edit" data-avatar-pick type="button" title="更换头像">${icon("plus")}</button>` : ""}
+          </span>
           <div class="profile-copy">
-            <p class="eyebrow">PERSONAL CENTER</p>
+            <p class="eyebrow">${mine ? "PERSONAL CENTER" : "USER PROFILE"}</p>
             <h1>${esc(profile.nickname || "网易云用户")}</h1>
             <p>${esc(profile.signature || "用音乐记录此刻。")}</p>
             <div class="profile-stats">
-              <span><strong>${formatCount(sub.createdPlaylistCount || 0)}</strong>创建歌单</span>
-              <span><strong>${formatCount(sub.subPlaylistCount || 0)}</strong>收藏歌单</span>
-              <span><strong>${formatCount(sub.artistCount || 0)}</strong>关注歌手</span>
-              <span><strong>${formatCount(sub.programCount || 0)}</strong>收藏视频</span>
+              <span><strong>Lv.${level || "—"}</strong>等级</span>
+              <span><strong>${formatCount(listenSongs)}</strong>听歌</span>
+              <span><strong>${formatCount(profile.follows || 0)}</strong>关注</span>
+              <span><strong>${formatCount(profile.followeds || 0)}</strong>粉丝</span>
+              <span><strong>${formatCount(playlists.length)}</strong>歌单</span>
             </div>
             <div class="profile-links">
+              ${mine ? `<button data-profile-edit type="button">${icon("settings")}编辑资料</button>` : ""}
               <button data-nav="favorites" type="button">${icon("star")}我的收藏</button>
               <button data-nav="local" type="button">${icon("folder")}本地音乐</button>
               <button data-nav="cloud" type="button">${icon("cloud")}音乐云盘</button>
@@ -1618,15 +2690,88 @@
             </div>
           </div>
         </div>
+        ${mine ? `<input id="profileAvatarFile" type="file" accept="image/*" hidden />` : ""}
 
         <div class="profile-tabs">
           <button class="${tab === "overview" ? "active" : ""}" data-profile-tab="overview" type="button">概览</button>
-          <button class="${tab === "playlists" ? "active" : ""}" data-profile-tab="playlists" type="button">我的歌单</button>
-          <button class="${tab === "favorites" ? "active" : ""}" data-profile-tab="favorites" type="button">收藏</button>
-          <button class="${tab === "account" ? "active" : ""}" data-profile-tab="account" type="button">账号</button>
+          <button class="${tab === "playlists" ? "active" : ""}" data-profile-tab="playlists" type="button">${mine ? "我的歌单" : "TA 的歌单"}</button>
+          ${mine ? `<button class="${tab === "favorites" ? "active" : ""}" data-profile-tab="favorites" type="button">收藏</button>` : ""}
+          ${mine ? `<button class="${tab === "account" ? "active" : ""}" data-profile-tab="account" type="button">账号</button>` : ""}
         </div>
         ${tabContent}
       </div>`;
+
+    if (mine) {
+      const fileInput = $("profileAvatarFile");
+      if (fileInput) {
+        fileInput.addEventListener("change", async () => {
+          const file = fileInput.files?.[0];
+          if (file) await uploadProfileAvatar(file);
+          fileInput.value = "";
+        });
+      }
+    }
+  }
+
+  async function uploadProfileAvatar(file) {
+    const form = new FormData();
+    form.append("imgFile", file);
+    showToast("正在上传头像…");
+    try {
+      const response = await fetch("/api/user/avatar", {
+        method: "POST",
+        body: form
+      });
+      const data = await response.json();
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || "头像上传失败");
+      }
+      showToast("头像已更新");
+      route();
+    } catch (error) {
+      showToast(error?.message || "头像上传失败");
+    }
+  }
+
+  function openProfileEdit() {
+    const profile = state.profileData?.profile || state.user || {};
+    openAppModal("profileEdit");
+    $("profileNicknameInput").value = profile.nickname || "";
+    $("profileSignatureInput").value = profile.signature || "";
+    $("profileGenderInput").value = String(profile.gender || 0);
+    const birthday = Number(profile.birthday || 0);
+    const date = birthday
+      ? new Date(birthday).toISOString().slice(0, 10)
+      : "";
+    $("profileBirthdayInput").value = date;
+  }
+
+  async function onSubmitProfileEdit(event) {
+    event.preventDefault();
+    const nickname = $("profileNicknameInput").value.trim();
+    if (!nickname) {
+      showToast("昵称不能为空");
+      return;
+    }
+    const birthdayValue = $("profileBirthdayInput").value;
+    const payload = {
+      nickname,
+      signature: $("profileSignatureInput").value.trim(),
+      gender: Number($("profileGenderInput").value)
+    };
+    if (birthdayValue) payload.birthday = new Date(`${birthdayValue}T12:00:00`).getTime();
+    const button = event.target.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      await postJson("/api/user/update", payload);
+      showToast("个人资料已更新");
+      closeAppModal("profileEdit");
+      route();
+    } catch (error) {
+      showToast(error?.message || "资料更新失败");
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function renderRecentPreview() {
@@ -1646,7 +2791,7 @@
       .join("")}</div>`;
   }
 
-  function renderOwnPlaylistList(items) {
+  function renderOwnPlaylistList(items, mine = true) {
     if (!items.length) {
       return renderInlineEmpty("还没有歌单", "创建第一个歌单，把喜欢的歌收进去。");
     }
@@ -1655,9 +2800,9 @@
         (playlist) => `
         <div class="own-playlist-row">
           <img src="${esc(imgUrl(playlist.cover, 80))}" alt="" loading="lazy" />
-          <span class="own-playlist-copy"><strong>${esc(playlist.name)}</strong><small>${playlist.trackCount || 0} 首</small></span>
+          <span class="own-playlist-copy"><strong>${esc(playlist.name)}</strong><small>${playlist.trackCount || 0} 首 · ${formatCount(playlist.playCount || 0)} 次播放</small></span>
           <button class="cloud-action" data-playlist="${esc(playlist.id)}" type="button">打开</button>
-          <button class="cloud-action" data-edit-playlist="${esc(playlist.id)}" type="button">编辑</button>
+          ${mine ? `<button class="cloud-action" data-edit-playlist="${esc(playlist.id)}" type="button">编辑</button>` : ""}
         </div>`
       )
       .join("")}</div>`;
@@ -1687,21 +2832,62 @@
       </div>`;
   }
 
+  async function loadCloudPage(append = false) {
+    if (!state.user) {
+      renderLoginPrompt("登录后使用音乐云盘", "云盘支持上传、播放、下载、纠正与搜索。");
+      return;
+    }
+    if (!append && !state.cloudSongs.length) {
+      const cached = getCachedCloudSongs();
+      if (cached.length) state.cloudSongs = cached;
+    }
+    state.cloudLoading = true;
+    renderCloudPage();
+    try {
+      const offset = append ? state.cloudSongs.length : 0;
+      const data = await api(
+        `/api/cloud/songs?limit=100&offset=${offset}&q=${encodeURIComponent(state.cloudQuery || "")}`
+      );
+      const incoming = data.items || [];
+      if (append) {
+        const existing = new Set(state.cloudSongs.map((song) => song.id));
+        state.cloudSongs = [
+          ...state.cloudSongs,
+          ...incoming.filter((song) => !existing.has(song.id))
+        ];
+      } else {
+        state.cloudSongs = incoming;
+      }
+      state.cloudTotal = data.total || state.cloudSongs.length;
+      state.cloudHasMore = Boolean(data.hasMore);
+      state.pageSongs = state.cloudSongs;
+      writeJsonPref("sy-cloud-cache", state.cloudSongs.slice(0, 300));
+    } catch (error) {
+      showToast(error?.message || "云盘加载失败");
+    } finally {
+      state.cloudLoading = false;
+      if (state.route.name === "cloud") renderCloudPage();
+    }
+  }
+
   function renderCloudPage() {
     const items = state.cloudSongs || [];
+    const totalSize = items.reduce((sum, song) => sum + (song.fileSize || 0), 0);
     els.page.innerHTML = `
       <div class="page-inner">
-        <div class="page-head">
-          <div><p class="eyebrow">CLOUD MUSIC</p><h1>音乐云盘</h1><p class="sub">上传音频、播放、纠正和删除云盘歌曲</p></div>
-          <span class="date-chip">${items.length} 首</span>
+        <div class="page-head cloud-head">
+          <div><p class="eyebrow">CLOUD MUSIC</p><h1>音乐云盘</h1><p class="sub">上传、播放、下载、纠正与搜索你的云盘歌曲</p></div>
+          <span class="date-chip">${formatCount(state.cloudTotal || items.length)} 首 · ${formatBytes(totalSize)}</span>
         </div>
-        <div class="cloud-upload">
-          <div class="cloud-upload-copy">
-            <strong>上传到网易云音乐云盘</strong>
-            <span>支持 MP3 / FLAC / M4A 等音频文件，上传后可在云盘列表中播放。</span>
-          </div>
-          <input id="cloudFile" type="file" accept="audio/*,.flac,.mp3,.m4a,.wav" />
-          <button class="primary-button" id="cloudPickBtn" type="button">${icon("cloud")}选择音频</button>
+        <div class="cloud-toolbar">
+          <label class="cloud-search">
+            ${icon("search")}
+            <input id="cloudSearchInput" type="search" value="${esc(state.cloudQuery || "")}" placeholder="搜索云盘歌曲、歌手、专辑或文件名" />
+            ${state.cloudQuery ? `<button data-cloud-search-clear type="button" aria-label="清空">${icon("close")}</button>` : ""}
+          </label>
+          <button class="primary-button" id="cloudPickBtn" type="button">${icon("cloud")}上传音频</button>
+          <button class="ghost-button" data-load-more-cloud type="button">${icon("refresh")}刷新</button>
+          <input id="cloudFile" type="file" accept="audio/*,.flac,.mp3,.m4a,.wav" hidden />
           <span class="cloud-upload-progress" id="cloudUploadProgress"></span>
         </div>
         ${
@@ -1712,11 +2898,15 @@
                   <div class="cloud-row">
                     <span class="parse-track-index">${index + 1}</span>
                     <span class="parse-track-cover"><img src="${esc(imgUrl(song.cover, 80))}" alt="" loading="lazy" /></span>
-                    <span class="parse-track-copy"><strong>${esc(song.name)}</strong><small>${esc(song.artistText)}</small></span>
+                    <span class="parse-track-copy">
+                      <span class="song-name-line"><strong>${esc(song.name)}</strong>${songBadgeMarkup(song)}</span>
+                      <small>${esc(song.artistText)}</small>
+                    </span>
                     <span class="cloud-album parse-track-album">${esc(song.album || "云盘")}</span>
                     <span class="cloud-size parse-size">${song.fileSize ? formatBytes(song.fileSize) : "—"}</span>
                     <span class="cloud-actions">
                       <button class="cloud-action" data-cloud-play="${index}" type="button">播放</button>
+                      <button class="cloud-action" data-cloud-download="${esc(song.id)}" type="button">下载</button>
                       <button class="cloud-action" data-cloud-match="${index}" type="button">纠正</button>
                       <button class="cloud-action danger" data-cloud-delete="${esc(song.id)}" type="button">删除</button>
                     </span>
@@ -1725,9 +2915,173 @@
                 .join("")}</div>`
             : state.cloudLoading
               ? '<div class="loading-state"><span class="spinner"></span><span>云盘同步中，首次加载可能需要 20 秒…</span></div>'
-              : renderInlineEmpty("云盘还是空的", "上传第一首歌曲，或从音质解析页一键转存。")
+              : state.cloudQuery
+                ? renderInlineEmpty("没有找到云盘歌曲", `没有匹配「${state.cloudQuery}」的歌曲，试试其他关键词。`)
+                : renderInlineEmpty("云盘还是空的", "上传第一首歌曲，或从音质解析页一键转存。")
+        }
+        ${
+          state.cloudHasMore
+            ? `<div class="load-more-wrap"><button class="load-more-button" data-load-more-cloud type="button" ${state.cloudLoading ? "disabled" : ""}>${state.cloudLoading ? "加载中…" : "加载更多云盘歌曲"}</button></div>`
+            : items.length
+              ? '<p class="list-end">已显示全部云盘歌曲</p>'
+              : ""
         }
       </div>`;
+  }
+
+  function openCloudMatchDialog(index) {
+    const song = state.cloudSongs[index];
+    if (!song) return;
+    const body = $("cloudMatchBody");
+    body.innerHTML = `
+      <div class="cloud-match-current">
+        <img src="${esc(imgUrl(song.cover, 80))}" alt="" />
+        <div><strong>${esc(song.name)}</strong><span>${esc(song.artistText)} · ${esc(song.album || "云盘")}</span><small>云盘歌曲 ID：${esc(song.songId || song.id)}</small></div>
+      </div>
+      <div class="cloud-match-form">
+        <label class="field"><span>目标歌曲 ID</span>
+          <div class="cloud-match-target-row">
+            <input id="cloudMatchTarget" type="text" inputmode="numeric" placeholder="填写正确的网易云歌曲 ID，例如 108485" value="" />
+            <button class="ghost-button" id="cloudMatchLookup" type="button">查询</button>
+          </div>
+        </label>
+        <div class="cloud-match-preview" id="cloudMatchPreview"><p class="muted-copy">填写 ID 后点击查询，可先确认歌曲信息再纠正。</p></div>
+        <div class="cloud-match-search">
+          <input id="cloudMatchSearch" type="search" placeholder="或者搜索正确的歌曲，例如：孤勇者 陈奕迅" />
+          <button class="ghost-button" id="cloudMatchSearchBtn" type="button">搜索</button>
+        </div>
+        <div class="cloud-match-results" id="cloudMatchResults"><p class="muted-copy">搜索后点击结果即可填入歌曲 ID</p></div>
+        <p class="cloud-match-message" id="cloudMatchMessage" hidden></p>
+        <button class="primary-button" id="cloudMatchConfirm" type="button">${icon("check")}确认纠正</button>
+      </div>`;
+    openAppModal("cloudMatch");
+    const target = $("cloudMatchTarget");
+    const searchInput = $("cloudMatchSearch");
+    const results = $("cloudMatchResults");
+    const preview = $("cloudMatchPreview");
+    const message = $("cloudMatchMessage");
+    let targetInfo = null;
+    let duplicate = false;
+
+    function showMessage(text, tone = "error") {
+      if (!message) return;
+      message.hidden = false;
+      message.className = `cloud-match-message ${tone}`;
+      message.textContent = text;
+    }
+
+    function hideMessage() {
+      if (!message) return;
+      message.hidden = true;
+      message.textContent = "";
+    }
+
+    async function lookupTarget() {
+      const id = target.value.trim();
+      if (!/^\d{1,20}$/.test(id)) {
+        showMessage("请输入正确的数字歌曲 ID");
+        return;
+      }
+      hideMessage();
+      duplicate = false;
+      targetInfo = null;
+      preview.innerHTML = '<div class="parse-loading" style="border:0"><span class="spinner"></span><span>正在查询歌曲…</span></div>';
+      try {
+        const data = await api(`/api/song?id=${encodeURIComponent(id)}&level=standard`);
+        const info = data.song || {};
+        targetInfo = info;
+        const cloudCheck = await api(
+          `/api/cloud/detail?ids=${encodeURIComponent(id)}`
+        ).catch(() => ({ items: [] }));
+        duplicate = (cloudCheck.items || []).some(
+          (item) => String(item.songId || item.id) === String(id)
+        );
+        preview.innerHTML = `
+          <div class="cloud-match-target-card ${duplicate ? "is-duplicate" : ""}">
+            <img src="${esc(imgUrl(info.cover, 80))}" alt="" />
+            <div>
+              <strong>${esc(info.name)}</strong>
+              <span>${esc(info.artistText)} · ${esc(info.album || "未知专辑")}</span>
+              <small>ID ${esc(id)} · 最高 ${esc(info.badges?.maxLevelLabel || info.maxLevel || "未知")}${info.badges?.vip ? " · VIP" : ""}</small>
+            </div>
+          </div>
+          ${duplicate ? '<p class="cloud-match-warning">这首歌已经存在于你的云盘，网易云会拒绝重复纠正。请先删除云盘中的重复文件，或换一个目标。</p>' : '<p class="cloud-match-ok">歌曲信息确认无误，点击下方按钮完成纠正。</p>'}`;
+      } catch (error) {
+        preview.innerHTML = `<p class="parse-error">${esc(error?.message || "歌曲查询失败")}</p>`;
+      }
+    }
+
+    async function search() {
+      const q = searchInput.value.trim();
+      if (!q) return;
+      results.innerHTML = '<div class="parse-loading" style="border:0"><span class="spinner"></span><span>搜索中…</span></div>';
+      try {
+        const data = await api(`/api/search?q=${encodeURIComponent(q)}&type=1&limit=8`);
+        results.innerHTML = (data.items || [])
+          .map(
+            (item) => `<button class="cloud-match-result" data-target-id="${esc(item.id)}" data-target-name="${esc(item.name)}" type="button">
+              <img src="${esc(imgUrl(item.cover, 60))}" alt="" />
+              <span><strong>${esc(item.name)}</strong><small>${esc(item.artistText)} · ${esc(item.album || "")}</small></span>
+              <em>${esc(item.id)}</em>
+            </button>`
+          )
+          .join("") || '<p class="muted-copy">没有找到歌曲</p>';
+      } catch (error) {
+        results.innerHTML = `<p class="parse-error">${esc(error?.message || "搜索失败")}</p>`;
+      }
+    }
+
+    $("cloudMatchLookup").addEventListener("click", lookupTarget);
+    target.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        lookupTarget();
+      }
+    });
+    $("cloudMatchSearchBtn").addEventListener("click", search);
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        search();
+      }
+    });
+    results.addEventListener("click", (event) => {
+      const row = event.target.closest("[data-target-id]");
+      if (!row) return;
+      target.value = row.dataset.targetId;
+      results.querySelectorAll(".cloud-match-result").forEach((item) => item.classList.remove("active"));
+      row.classList.add("active");
+      lookupTarget();
+    });
+    $("cloudMatchConfirm").addEventListener("click", async (event) => {
+      const asid = target.value.trim();
+      if (!/^\d{1,20}$/.test(asid)) {
+        showMessage("请输入正确的数字歌曲 ID");
+        return;
+      }
+      if (duplicate) {
+        showMessage("目标歌曲已存在于云盘，请先删除重复文件或换一个目标。");
+        return;
+      }
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.innerHTML = `${icon("refresh")}正在纠正…`;
+      hideMessage();
+      try {
+        await postJson("/api/cloud/match", {
+          uid: state.user.userId,
+          sid: song.songId || song.id,
+          asid
+        });
+        showToast("云盘歌曲已纠正");
+        closeAppModal("cloudMatch");
+        loadCloudPage(false);
+      } catch (error) {
+        showMessage(error?.message || "纠正失败，请稍后重试");
+        button.disabled = false;
+        button.innerHTML = `${icon("check")}确认纠正`;
+      }
+    });
   }
 
   function renderQueuePage() {
@@ -1790,6 +3144,9 @@
                 <option value="exhigh" ${quality === "exhigh" ? "selected" : ""}>极高 320k</option>
                 <option value="lossless" ${quality === "lossless" ? "selected" : ""}>无损 FLAC</option>
                 <option value="hires" ${quality === "hires" ? "selected" : ""}>Hi-Res</option>
+                <option value="jymaster" ${quality === "jymaster" ? "selected" : ""}>超清母带</option>
+                <option value="sky" ${quality === "sky" ? "selected" : ""}>沉浸环绕</option>
+                <option value="jyeffect" ${quality === "jyeffect" ? "selected" : ""}>高清环绕</option>
               </select>
             </div>
             <div class="setting-row"><span>音乐渐入渐出</span><button class="setting-toggle ${state.fadeEnabled ? "on" : ""}" data-toggle-setting="fade" type="button" aria-label="音乐渐入渐出"></button></div>
@@ -1811,43 +3168,150 @@
 
   function renderSearch(routeInfo, data) {
     const type = routeInfo.type;
-    const title = routeInfo.q ? `“${esc(routeInfo.q)}” 的搜索结果` : "搜索";
-    let content = "";
+    const q = routeInfo.q;
+    const tabs = SEARCH_TYPES.map(
+      (item) =>
+        `<button class="${type === item.type ? "active" : ""}" data-search-type="${item.type}" type="button">${item.label}</button>`
+    ).join("");
 
-    if (!data.items?.length) {
+    if (!q) {
+      const hot = data.hot || [];
+      els.page.innerHTML = `
+        <div class="page-inner">
+          <div class="page-head">
+            <div><p class="eyebrow">SEARCH / EXPLORE</p><h1>搜索音乐</h1><p class="sub">歌曲、歌单、歌手、专辑、MV、用户、电台，一次搜全</p></div>
+          </div>
+          <div class="search-landing">
+            <section class="search-panel">
+              <div class="section-head"><div><h2>热门搜索</h2><p>网易云实时热搜</p></div></div>
+              <div class="hot-search-grid">
+                ${hot
+                  .slice(0, 18)
+                  .map(
+                    (item, index) => `<button data-search-history="${esc(item.keyword)}" type="button"><em>${index + 1}</em><span>${esc(item.keyword)}</span>${item.iconType ? "<i>热</i>" : ""}</button>`
+                  )
+                  .join("") || '<p class="muted-copy">热搜加载中…</p>'}
+              </div>
+            </section>
+            <section class="search-panel">
+              <div class="section-head"><div><h2>搜索历史</h2><p>仅保存在本机</p></div>${state.searchHistory.length ? `<button class="section-more" data-clear-search-history type="button">清空</button>` : ""}</div>
+              <div class="search-history-list">
+                ${state.searchHistory.length
+                  ? state.searchHistory.map((item) => `<button data-search-history="${esc(item)}" type="button">${icon("clock")}${esc(item)}</button>`).join("")
+                  : '<p class="muted-copy">还没有搜索记录</p>'}
+              </div>
+            </section>
+          </div>
+        </div>`;
+      return;
+    }
+
+    let content = "";
+    if (!state.searchItems.length) {
       content = renderInlineEmpty("没有找到相关内容", "换一个关键词，或者切换到其他搜索类型试试。");
     } else if (type === 1000) {
-      content = renderPlaylistGrid(data.items, 20);
+      content = renderPlaylistGrid(state.searchItems, 60);
     } else if (type === 100) {
-      content = renderArtistGrid(data.items);
+      content = renderArtistGrid(state.searchItems);
     } else if (type === 10) {
-      content = renderAlbumGrid(data.items);
+      content = renderAlbumGrid(state.searchItems);
+    } else if (type === 1004) {
+      content = renderMvGrid(state.searchItems);
+    } else if (type === 1002) {
+      content = renderUserGrid(state.searchItems);
+    } else if (type === 1009) {
+      content = renderRadioGrid(state.searchItems);
     } else {
-      content = renderSongTable(data.items);
+      content = renderSongTable(state.searchItems);
     }
 
     els.page.innerHTML = `
       <div class="page-inner">
         <div class="page-head">
-          <div><p class="eyebrow">SEARCH / RESULTS</p><h1>${title}</h1><p class="sub">共找到 ${data.total || data.items?.length || 0} 条结果</p></div>
+          <div><p class="eyebrow">SEARCH / RESULTS</p><h1>“${esc(q)}”</h1><p class="sub">共找到 ${formatCount(state.searchTotal || state.searchItems.length)} 条结果 · 当前${SEARCH_TYPES.find((item) => item.type === type)?.label || "单曲"}</p></div>
         </div>
-        <div class="search-tabs">
-          <button class="${type === 1 ? "active" : ""}" data-search-type="1" type="button">单曲</button>
-          <button class="${type === 10 ? "active" : ""}" data-search-type="10" type="button">专辑</button>
-          <button class="${type === 1000 ? "active" : ""}" data-search-type="1000" type="button">歌单</button>
-          <button class="${type === 100 ? "active" : ""}" data-search-type="100" type="button">歌手</button>
-        </div>
+        <div class="search-tabs">${tabs}</div>
         ${
           state.searchHistory.length
             ? `<div class="search-history"><span>最近搜索</span>${state.searchHistory
+                .slice(0, 8)
                 .map(
                   (item) =>
                     `<button data-search-history="${esc(item)}" type="button">${esc(item)}</button>`
                 )
-                .join("")}</div>`
+                .join("")}<button class="search-history-clear" data-clear-search-history type="button">清空</button></div>`
             : ""
         }
         ${content}
+        ${
+          state.searchHasMore
+            ? `<div class="load-more-wrap"><button class="load-more-button" data-load-more-search type="button" ${state.searchLoading ? "disabled" : ""}>${state.searchLoading ? "加载中…" : "加载更多结果"}</button></div>`
+            : state.searchItems.length
+              ? '<p class="list-end">已加载全部结果</p>'
+              : ""
+        }
+      </div>`;
+  }
+
+  async function loadMoreSearchPage() {    if (state.searchLoading || !state.searchHasMore) return;
+    state.searchLoading = true;
+    const routeInfo = state.route;
+    const type = routeInfo.type;
+    try {
+      const data = await api(
+        `/api/search?q=${encodeURIComponent(routeInfo.q)}&type=${type}&limit=40&offset=${state.searchOffset}`
+      );
+      const incoming = data.items || [];
+      const existing = new Set(state.searchItems.map((item) => item.id));
+      state.searchItems = [
+        ...state.searchItems,
+        ...incoming.filter((item) => !existing.has(item.id))
+      ];
+      state.searchOffset += incoming.length;
+      state.searchHasMore = Boolean(data.hasMore);
+      state.searchTotal = Math.max(state.searchTotal, data.total || 0);
+      if (type === 1) state.pageSongs = state.searchItems;
+      renderSearch(routeInfo, data);
+    } catch (error) {
+      showToast(error?.message || "加载更多失败");
+    } finally {
+      state.searchLoading = false;
+    }
+  }
+
+  async function updateSearchSuggest(q) {
+    try {
+      const data = await api(`/api/search/suggest?q=${encodeURIComponent(q)}`);
+      const items = data.items || [];
+      if (!items.length) {
+        els.searchSuggest.hidden = true;
+        return;
+      }
+      els.searchSuggest.innerHTML = `
+        <div class="suggest-head"><span>搜索建议</span><small>${items.length} 条</small></div>
+        ${items
+          .map(
+            (item) => `<button class="suggest-row" data-suggest-keyword="${esc(item.keyword || item.label)}" type="button">
+              <span class="suggest-cover">${item.cover ? `<img src="${esc(imgUrl(item.cover, 48))}" alt="" />` : icon("search")}</span>
+              <span class="suggest-copy"><strong>${esc(item.label || item.keyword)}</strong><small>${esc(item.sub || "")}</small></span>
+              <em>${esc((SEARCH_TYPES.find((type) => type.type === item.type) || {}).label || "搜索")}</em>
+            </button>`
+          )
+          .join("")}
+        <button class="suggest-all" data-suggest-keyword="${esc(q)}" type="button">${icon("search")}搜索“${esc(q)}”</button>`;
+      els.searchSuggest.hidden = false;
+    } catch {
+      els.searchSuggest.hidden = true;
+    }
+  }
+
+  function renderParseLevelPicker() {
+    return `
+      <div class="parse-level-picker">
+        <div class="parse-level-title"><span>1. 先选择解析音质</span><small>解析单曲或歌单时优先请求该档位</small></div>
+        <div class="parse-level-chips">
+          ${PARSE_LEVELS.map((level) => `<button class="${state.parseLevel === level.key ? "active" : ""}" data-parse-level="${level.key}" type="button"><strong>${level.label}</strong><small>${level.hint}</small></button>`).join("")}
+        </div>
       </div>`;
   }
 
@@ -1861,10 +3325,12 @@
           <div>
             <p class="eyebrow">QUALITY LAB / DOWNLOAD</p>
             <h1>音质解析</h1>
-            <p class="sub">解析单曲或歌单的全部音质档位，查看真实码率并下载</p>
+            <p class="sub">先选音质，再解析。支持单曲 8 档音质与歌单批量下载</p>
           </div>
-          <span class="date-chip">8 QUALITY LEVELS</span>
+          <span class="date-chip">分步解析 · 批量下载</span>
         </div>
+
+        ${renderParseLevelPicker()}
 
         <div class="parse-tabs">
           <button class="${tab === "single" ? "active" : ""}" data-parse-tab="single" type="button">${icon("wave")}单曲解析</button>
@@ -1887,7 +3353,7 @@
       <div class="parse-intro">
         <div>
           <h2>单曲音质解析</h2>
-          <p>输入歌曲 ID 或网易云歌曲链接，一次解析母带、Hi-Res、无损、空间音频等 8 个档位。结果来自当前账号权限与接口真实返回。</p>
+          <p>输入歌曲 ID 或网易云歌曲链接，一次解析母带、Hi-Res、无损、空间环绕等 8 个档位。当前目标音质：<strong>${QUALITY[state.parseLevel]?.label || state.parseLevel}</strong>。</p>
         </div>
         <span class="parse-badge">SINGLE TRACK</span>
       </div>
@@ -1895,25 +3361,26 @@
         <input id="parseSongInput" type="text" placeholder="歌曲 ID 或链接，例如 1330348068 / https://music.163.com/song?id=..." autocomplete="off" spellcheck="false" />
         <button class="primary-button" data-parse-song type="button">${icon("wave")}开始解析</button>
       </div>
-      <p class="parse-hint">支持 songs/xxx、song?id=xxx、纯数字 ID。解析过程会依次请求各音质档位，通常需要 2–5 秒。</p>
+      <p class="parse-hint">支持 songs/xxx、song?id=xxx、纯数字 ID。解析会同时请求全部档位，并高亮你选择的音质。</p>
       <div id="parseSingleResult">${state.parseSongResult ? renderParseSongResult(state.parseSongResult) : renderParseEmpty("输入歌曲 ID 开始解析", "解析后会列出全部音质、真实码率、文件大小与下载入口。")}</div>`;
   }
 
   function renderParsePlaylistPane() {
+    const count = state.parsePlaylistResult?.songs?.length || 0;
     return `
       <div class="parse-intro">
         <div>
-          <h2>歌单批量查看</h2>
-          <p>输入歌单 ID 或链接，先读取歌单全部歌曲，再对任意一首歌展开 8 档音质解析。适合逐首挑选音质后下载。</p>
+          <h2>歌单批量解析</h2>
+          <p>输入歌单 ID 或链接，按所选音质批量解析当前页歌曲。解析完成后可勾选歌曲，一键批量下载。当前音质：<strong>${QUALITY[state.parseLevel]?.label || state.parseLevel}</strong>。</p>
         </div>
         <span class="parse-badge">PLAYLIST MODE</span>
       </div>
       <div class="parse-search">
         <input id="parsePlaylistInput" type="text" placeholder="歌单 ID 或链接，例如 3778678 / https://music.163.com/playlist?id=..." autocomplete="off" spellcheck="false" />
-        <button class="primary-button" data-parse-playlist type="button">${icon("list")}读取歌单</button>
+        <button class="primary-button" data-parse-playlist type="button">${icon("list")}${count ? "重新解析" : "开始解析"}</button>
       </div>
-      <p class="parse-hint">最多读取前 500 首歌曲。点击歌曲右侧「解析」，会在当前歌单内展开该歌曲的全部音质与下载按钮。</p>
-      <div id="parsePlaylistResult">${state.parsePlaylistResult ? renderParsePlaylistResult(state.parsePlaylistResult) : renderParseEmpty("输入歌单 ID 开始读取", "读取歌单后可以逐首解析，不会一次性请求整个歌单的所有音质，避免触发接口风控。")}</div>`;
+      <p class="parse-hint">每次解析 100 首，逐首校验真实可用音质。批量下载单次最多 50 首，避免浏览器拦截。</p>
+      <div id="parsePlaylistResult">${state.parsePlaylistResult ? renderParsePlaylistResult(state.parsePlaylistResult) : renderParseEmpty("输入歌单 ID 开始解析", "选择了音质后，会批量解析当前页歌曲并显示每首的可用状态。")}</div>`;
   }
 
   function renderParseSongResult(data) {
@@ -1930,6 +3397,7 @@
               <span>ID ${esc(song.id)}</span>
               <span>${formatTime((song.duration || 0) / 1000)}</span>
               ${tag ? `<span>${tag.text} 最高</span>` : ""}
+              <span>目标 ${QUALITY[state.parseLevel]?.label || state.parseLevel}</span>
             </div>
           </div>
           <div class="parse-actions">
@@ -1944,6 +3412,7 @@
   function renderParsePlaylistResult(data) {
     const playlist = data.playlist || {};
     const songs = data.songs || [];
+    const selected = state.parseSelected.size;
     return `
       <div class="parse-result">
         <div class="parse-song-head">
@@ -1952,35 +3421,71 @@
             <h3>${esc(playlist.name)}</h3>
             <p>${esc(playlist.creator || "网易云音乐")} · ${formatCount(playlist.playCount)} 次播放</p>
             <div class="parse-meta">
-              <span>${songs.length} 首已读取</span>
+              <span>${songs.length} 首已解析</span>
               <span>共 ${data.trackCount || songs.length} 首</span>
-              ${data.partial ? "<span>仅显示前 500 首</span>" : ""}
+              <span>目标音质 ${QUALITY[state.parseLevel]?.label || state.parseLevel}</span>
+              ${data.partial ? "<span>分批加载</span>" : ""}
             </div>
           </div>
           <div class="parse-actions">
             <button class="ghost-button" data-playlist="${esc(playlist.id)}" type="button">${icon("music")}打开歌单</button>
           </div>
         </div>
+        <div class="parse-batch-bar">
+          <button class="ghost-button" data-parse-select-all type="button">${selected === songs.length && songs.length ? "取消全选" : "全选"}（${selected}/${songs.length}）</button>
+          <button class="primary-button" data-parse-batch-download type="button">${icon("download")}批量下载${selected ? ` ${selected} 首` : ""}</button>
+          <span>优先使用已解析的 ${QUALITY[state.parseLevel]?.label || state.parseLevel} 音频</span>
+        </div>
         <div class="parse-track-list">
           ${songs.map((song, index) => renderParseTrackBlock(song, index)).join("")}
         </div>
-        ${renderParseNote("歌单模式不会预解析所有音质。点击歌曲右侧「解析」，按需展开该歌曲的 8 个档位。")}
+        ${
+          data.hasMore
+            ? `<div class="load-more-wrap"><button class="load-more-button" data-load-more-parse type="button">加载更多（已加载 ${songs.length} / ${data.trackCount || songs.length} 首）</button></div>`
+            : songs.length
+              ? `<p class="list-end">已加载全部 ${songs.length} 首</p>`
+              : ""
+        }
+        ${renderParseNote("批量下载会逐首请求 Worker 转发，浏览器可能询问是否允许多文件下载。")}
       </div>`;
   }
 
   function renderParseTrackBlock(song, index) {
     const cached = state.parseTrackCache.get(song.id);
+    const quality = cached?.items?.find((item) => item.key === state.parseLevel);
+    const parsed = song.parsedQuality;
     const tag = LEVEL_TAG[song.maxLevel];
+    const selected = state.parseSelected.has(String(song.id));
+    const statusText = quality
+      ? quality.status === "available"
+        ? "完整"
+        : quality.status === "fallback"
+          ? "回落"
+          : quality.status === "trial"
+            ? "试听"
+            : "不可用"
+      : parsed
+        ? parsed.status === "available"
+          ? "完整"
+          : parsed.status === "fallback"
+            ? "回落"
+            : parsed.status === "trial"
+              ? "试听"
+              : "不可用"
+        : "";
     return `
-      <div class="parse-track-block" id="parse-track-${esc(song.id)}">
+      <div class="parse-track-block ${selected ? "selected" : ""}" id="parse-track-${esc(song.id)}">
         <div class="parse-track-row" data-song-id="${esc(song.id)}">
-          <span class="parse-track-index">${index + 1}</span>
+          <span class="parse-track-index"><input class="song-select" type="checkbox" data-parse-select="${esc(song.id)}" ${selected ? "checked" : ""} aria-label="选择歌曲" /></span>
           <span class="parse-track-cover"><img src="${esc(imgUrl(song.cover, 80))}" alt="" loading="lazy" /></span>
-          <span class="parse-track-copy"><strong>${esc(song.name)}</strong><small>${esc(song.artistText)}</small></span>
+          <span class="parse-track-copy"><span class="song-name-line"><strong>${esc(song.name)}</strong>${songBadgeMarkup(song)}</span><small>${esc(song.artistText)}</small></span>
           <span class="parse-track-album">${esc(song.album || "—")}</span>
-          <span class="parse-track-quality">${tag ? `<span class="quality-tag ${tag.className}">${tag.text}</span>` : "—"}</span>
+          <span class="parse-track-quality">${tag ? `<span class="quality-tag ${tag.className}">${tag.text}</span>` : "—"}${statusText ? `<span class="parse-status ${parsed?.status || quality?.status || ""}">${statusText}</span>` : ""}</span>
           <span class="parse-track-duration">${formatTime((song.duration || 0) / 1000)}</span>
-          <span class="parse-track-actions"><button class="parse-track-button" data-parse-track="${esc(song.id)}" type="button">${cached ? "重新解析" : "解析"}</button></span>
+          <span class="parse-track-actions">
+            ${quality?.url ? `<a class="parse-download" href="/api/download?id=${encodeURIComponent(song.id)}&level=${encodeURIComponent(state.parseLevel)}" download>${icon("download")}下载</a>` : ""}
+            <button class="parse-track-button" data-parse-track="${esc(song.id)}" type="button">${cached ? "重新解析" : "解析全部"}</button>
+          </span>
         </div>
         <div class="parse-track-panel-container">${cached ? renderParseQualityPanel(cached) : ""}</div>
       </div>`;
@@ -2015,7 +3520,7 @@
       ? `/api/download?id=${encodeURIComponent(songId)}&level=${encodeURIComponent(item.key)}`
       : "";
     return `
-      <div class="parse-quality-row is-${esc(item.status)}">
+      <div class="parse-quality-row is-${esc(item.status)} ${item.key === state.parseLevel ? "is-active-level" : ""}">
         <span class="parse-level"><i class="parse-level-dot"></i><span><strong>${esc(item.label)}</strong><small>${esc(item.expected)}</small></span></span>
         <span class="parse-status ${esc(item.status)}">${esc(info.text)}</span>
         <span class="parse-detail">${esc(detail)}<small>${esc(sub)}</small></span>
@@ -2147,23 +3652,64 @@
       button.textContent = "读取中…";
     }
     if (container) {
-      container.innerHTML = `<div class="parse-loading"><span class="spinner"></span><span>正在读取歌单歌曲…</span></div>`;
+      container.innerHTML = `<div class="parse-loading"><span class="spinner"></span><span>正在按 ${QUALITY[state.parseLevel]?.label || state.parseLevel} 批量解析 ${state.parseLevel} 档位…</span></div>`;
     }
 
     try {
-      const data = await api(`/api/parse/playlist?id=${encodeURIComponent(id)}`);
+      const data = await api(
+        `/api/parse/playlist?id=${encodeURIComponent(id)}&limit=100&offset=0&level=${encodeURIComponent(state.parseLevel)}`
+      );
       state.parsePlaylistResult = data;
+      state.parsePlaylistOffset = data.songs?.length || 0;
+      state.parsePlaylistHasMore = Boolean(data.hasMore);
       state.parseTrackCache.clear();
+      state.parseSelected.clear();
       if (container) container.innerHTML = renderParsePlaylistResult(data);
     } catch (error) {
       if (container) {
-        container.innerHTML = `<div class="parse-error">${esc(error?.message || "歌单读取失败，请稍后重试")}</div>`;
+        container.innerHTML = `<div class="parse-error">${esc(error?.message || "歌单解析失败，请稍后重试")}</div>`;
       }
     } finally {
       if (button) {
         button.disabled = false;
-        button.innerHTML = `${icon("list")}读取歌单`;
+        button.innerHTML = `${icon("list")}重新解析`;
       }
+    }
+  }
+
+  async function loadMoreParsePlaylist() {
+    if (!state.parsePlaylistResult?.playlist?.id || state.parseBatchRunning) return;
+    state.parseBatchRunning = true;
+    const button = document.querySelector("[data-load-more-parse]");
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在解析下一页…";
+    }
+    try {
+      const data = await api(
+        `/api/parse/playlist?id=${encodeURIComponent(state.parsePlaylistResult.playlist.id)}&limit=100&offset=${state.parsePlaylistOffset}&level=${encodeURIComponent(state.parseLevel)}`
+      );
+      const existing = new Set(
+        (state.parsePlaylistResult.songs || []).map((song) => song.id)
+      );
+      state.parsePlaylistResult = {
+        ...state.parsePlaylistResult,
+        ...data,
+        songs: [
+          ...(state.parsePlaylistResult.songs || []),
+          ...(data.songs || []).filter((song) => !existing.has(song.id))
+        ]
+      };
+      state.parsePlaylistOffset = state.parsePlaylistResult.songs.length;
+      state.parsePlaylistHasMore = Boolean(data.hasMore);
+      const container = $("parsePlaylistResult");
+      if (container) {
+        container.innerHTML = renderParsePlaylistResult(state.parsePlaylistResult);
+      }
+    } catch (error) {
+      showToast(error?.message || "加载更多失败");
+    } finally {
+      state.parseBatchRunning = false;
     }
   }
 
@@ -2175,7 +3721,6 @@
 
     if (state.parseTrackCache.has(songId)) {
       panel.innerHTML = renderParseQualityPanel(state.parseTrackCache.get(songId));
-      return;
     }
 
     button.disabled = true;
@@ -2222,6 +3767,12 @@
       state.parseSongInput = event.target.value;
     } else if (event.target.id === "parsePlaylistInput") {
       state.parsePlaylistInput = event.target.value;
+    } else if (event.target.id === "cloudSearchInput") {
+      state.cloudQuery = event.target.value.trim();
+    } else if (event.target.id === "apiSearchInput") {
+      state.apiQuery = event.target.value.trim();
+      const list = $("apiEndpointList");
+      if (list) list.innerHTML = renderApiEndpointList();
     }
   }
 
@@ -2233,6 +3784,10 @@
     } else if (event.target.id === "parsePlaylistInput") {
       event.preventDefault();
       runParsePlaylist();
+    } else if (event.target.id === "cloudSearchInput") {
+      event.preventDefault();
+      state.cloudQuery = event.target.value.trim();
+      loadCloudPage(false);
     }
   }
 
@@ -2385,13 +3940,33 @@
 
   /* ---------------- app modals / comments / mv ---------------- */
 
+  function closeAllModals() {
+    document.querySelectorAll(".app-modal").forEach((modal) => {
+      modal.hidden = true;
+    });
+    if (!els.mvModal.hidden) {
+      try {
+        els.mvVideo.pause();
+        els.mvVideo.removeAttribute("src");
+        els.mvVideo.load();
+      } catch {
+        /* ignore */
+      }
+    }
+    state.comments = null;
+  }
+
   function openAppModal(name) {
     const map = {
       comments: els.commentsModal,
       mv: els.mvModal,
       playlist: els.playlistModal,
       localEdit: els.localEditModal,
-      addToPlaylist: els.addToPlaylistModal
+      addToPlaylist: els.addToPlaylistModal,
+      qualitySheet: $("qualitySheetModal"),
+      profileEdit: $("profileEditModal"),
+      cloudMatch: $("cloudMatchModal"),
+      songDetail: $("songDetailModal")
     };
     const modal = map[name];
     if (modal) modal.hidden = false;
@@ -2416,6 +3991,18 @@
       els.localEditModal.hidden = true;
     } else if (name === "addToPlaylist") {
       els.addToPlaylistModal.hidden = true;
+    } else if (name === "qualitySheet") {
+      const modal = $("qualitySheetModal");
+      if (modal) modal.hidden = true;
+    } else if (name === "profileEdit") {
+      const modal = $("profileEditModal");
+      if (modal) modal.hidden = true;
+    } else if (name === "cloudMatch") {
+      const modal = $("cloudMatchModal");
+      if (modal) modal.hidden = true;
+    } else if (name === "songDetail") {
+      const modal = $("songDetailModal");
+      if (modal) modal.hidden = true;
     }
   }
 
@@ -2429,12 +4016,48 @@
     openAppModal("comments");
     try {
       const data = await api(
-        `/api/comments?id=${encodeURIComponent(target.id)}&type=${encodeURIComponent(type)}&limit=30`
+        `/api/comments?id=${encodeURIComponent(target.id)}&type=${encodeURIComponent(type)}&limit=30&offset=0`
       );
       state.comments = data;
-      els.commentsList.innerHTML = renderComments(data);
+      state.commentsOffset = (data.items || []).length;
+      state.commentsHasMore = Boolean(data.hasMore);
+      els.commentsList.innerHTML =
+        renderComments(data) +
+        (data.hasMore
+          ? '<div class="load-more-wrap"><button class="load-more-button" data-load-more-comments type="button">加载更多评论</button></div>'
+          : "");
     } catch (error) {
       els.commentsList.innerHTML = `<div class="parse-error">${esc(error?.message || "评论加载失败")}</div>`;
+    }
+  }
+
+  async function loadMoreComments() {
+    if (state.commentsLoading || !state.commentsHasMore || !state.commentsSong) return;
+    state.commentsLoading = true;
+    const button = els.commentsList.querySelector("[data-load-more-comments]");
+    if (button) {
+      button.disabled = true;
+      button.textContent = "加载中…";
+    }
+    try {
+      const data = await api(
+        `/api/comments?id=${encodeURIComponent(state.commentsSong.id)}&type=${encodeURIComponent(state.commentsType)}&limit=30&offset=${state.commentsOffset}`
+      );
+      state.comments = {
+        ...state.comments,
+        items: [...(state.comments.items || []), ...(data.items || [])]
+      };
+      state.commentsOffset += (data.items || []).length;
+      state.commentsHasMore = Boolean(data.hasMore);
+      els.commentsList.innerHTML =
+        renderComments(state.comments) +
+        (data.hasMore
+          ? '<div class="load-more-wrap"><button class="load-more-button" data-load-more-comments type="button">加载更多评论</button></div>'
+          : '<p class="list-end">已加载全部评论</p>');
+    } catch (error) {
+      showToast(error?.message || "加载更多评论失败");
+    } finally {
+      state.commentsLoading = false;
     }
   }
 
@@ -2530,7 +4153,9 @@
     els.playlistModalTitle.textContent = playlist?.id ? "编辑歌单" : "新建歌单";
     els.playlistNameInput.value = playlist?.name || "";
     els.playlistDescInput.value = playlist?.description || "";
+    els.playlistTagsInput.value = (playlist?.tags || []).join(",");
     els.playlistPrivateInput.checked = Boolean(playlist?.privacy);
+    els.playlistCoverInput.value = "";
     openAppModal("playlist");
     setTimeout(() => els.playlistNameInput.focus(), 80);
   }
@@ -2548,29 +4173,87 @@
     }
     const button = els.playlistForm.querySelector("button[type=submit]");
     button.disabled = true;
+    const coverFile = els.playlistCoverInput?.files?.[0] || null;
+    const tagsValue = els.playlistTagsInput?.value.trim() || "";
     try {
       if (state.playlistEditId) {
         await postJson("/api/playlist/update", {
           id: state.playlistEditId,
           name,
-          desc: els.playlistDescInput.value.trim()
+          desc: els.playlistDescInput.value.trim(),
+          tags: tagsValue,
+          privacy: els.playlistPrivateInput.checked ? 10 : 0
         });
-        showToast("歌单已更新");
+        if (coverFile) await uploadPlaylistCover(state.playlistEditId, coverFile);
+        showToast("歌单信息已更新");
+        closeAppModal("playlist");
+        if (state.playlistData?.id === state.playlistEditId) {
+          state.playlistData = {
+            ...state.playlistData,
+            name,
+            description: els.playlistDescInput.value.trim(),
+            tags: tagsValue ? tagsValue.split(",").map((tag) => tag.trim()).filter(Boolean) : []
+          };
+          renderPlaylistPage(state.playlistData, state.playlistSongs);
+        } else {
+          route();
+        }
       } else {
-        await postJson("/api/playlist/create", {
+        const data = await postJson("/api/playlist/create", {
           name,
           desc: els.playlistDescInput.value.trim(),
           private: els.playlistPrivateInput.checked
         });
-        showToast("歌单已创建");
+        const newId = data?.playlist?.id;
+        if (newId && els.playlistDescInput.value.trim()) {
+          await postJson("/api/playlist/update", {
+            id: newId,
+            desc: els.playlistDescInput.value.trim()
+          }).catch(() => {});
+        }
+        if (newId && tagsValue) {
+          await postJson("/api/playlist/update", {
+            id: newId,
+            tags: tagsValue
+          }).catch(() => {});
+        }
+        if (newId && coverFile) await uploadPlaylistCover(newId, coverFile);
+        const pending = state.pendingAddSongs || [];
+        if (newId && pending.length) {
+          await postJson("/api/playlist/tracks", {
+            op: "add",
+            pid: newId,
+            ids: pending
+          });
+          state.pendingAddSongs = [];
+          showToast(`歌单已创建，并加入 ${pending.length} 首歌曲`);
+        } else {
+          showToast("歌单已创建");
+        }
+        closeAppModal("playlist");
+        if (newId) navigate(`playlist/${newId}`);
+        else route();
       }
-      closeAppModal("playlist");
-      route();
     } catch (error) {
       showToast(error?.message || "保存失败");
     } finally {
       button.disabled = false;
     }
+  }
+
+  async function uploadPlaylistCover(id, file) {
+    const form = new FormData();
+    form.append("id", id);
+    form.append("imgFile", file);
+    const response = await fetch("/api/playlist/cover", {
+      method: "POST",
+      body: form
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) {
+      throw new Error(data.error || "封面上传失败");
+    }
+    return data;
   }
 
   async function toggleCollectPlaylist(id, button) {
@@ -2612,6 +4295,39 @@
   }
 
   async function onPageChange(event) {
+    if (event.target.matches("[data-song-select]")) {
+      const id = String(event.target.dataset.songSelect);
+      if (event.target.checked) state.playlistSelected.add(id);
+      else state.playlistSelected.delete(id);
+      const row = event.target.closest(".song-row");
+      row?.classList.toggle("selected", event.target.checked);
+      const count = state.playlistSelected.size;
+      const bar = document.querySelector(".playlist-batch-bar");
+      const counter = document.querySelector(".playlist-selected-count");
+      if (counter) counter.textContent = `已选 ${count} 首`;
+      if (bar) {
+        bar.hidden = count === 0;
+        const label = bar.querySelector("span");
+        if (label) label.textContent = `已选择 ${count} 首`;
+      }
+      return;
+    }
+    if (event.target.matches("[data-parse-select]")) {
+      const id = String(event.target.dataset.parseSelect);
+      if (event.target.checked) state.parseSelected.add(id);
+      else state.parseSelected.delete(id);
+      event.target.closest(".parse-track-block")?.classList.toggle("selected", event.target.checked);
+      const container = $("parsePlaylistResult");
+      if (container) {
+        container.innerHTML = renderParsePlaylistResult(state.parsePlaylistResult);
+      }
+      return;
+    }
+    if (event.target.id === "cloudSearchInput") {
+      state.cloudQuery = event.target.value.trim();
+      loadCloudPage(false);
+      return;
+    }
     if (event.target.id === "cloudFile") {
       const file = event.target.files?.[0];
       if (file) await uploadCloudFile(file);
@@ -2665,32 +4381,6 @@
     } catch (error) {
       showToast(error?.message || "转存失败");
       button.textContent = "转存云盘";
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  async function matchCloudSong(index, button) {
-    const song = state.cloudSongs[index];
-    if (!song) return;
-    if (!state.user?.userId) {
-      showToast("请先登录");
-      return;
-    }
-    if (!song.md5) {
-      showToast("这首歌缺少匹配信息");
-      return;
-    }
-    button.disabled = true;
-    try {
-      await postJson("/api/cloud/match", {
-        uid: state.user.userId,
-        sid: song.id,
-        md5: song.md5
-      });
-      showToast("已提交纠正");
-    } catch (error) {
-      showToast(error?.message || "纠正失败");
     } finally {
       button.disabled = false;
     }
@@ -2853,6 +4543,48 @@
       .join("")}</div>`;
   }
 
+  function renderMvGrid(items) {
+    if (!items.length) return renderInlineEmpty("暂无 MV", "换一个关键词试试。");
+    return `<div class="mv-grid">${items
+      .map(
+        (mv) => `
+        <button class="mv-card" data-mv="${esc(mv.id)}" type="button">
+          <span class="mv-cover"><img src="${esc(imgUrl(mv.cover, 400))}" alt="" loading="lazy" /><span class="mv-play">${icon("play")}</span></span>
+          <strong>${esc(mv.name)}</strong>
+          <span>${esc(mv.artist || "网易云音乐")} · ${formatCount(mv.playCount)} 次播放</span>
+        </button>`
+      )
+      .join("")}</div>`;
+  }
+
+  function renderUserGrid(items) {
+    if (!items.length) return renderInlineEmpty("暂无用户", "换一个关键词试试。");
+    return `<div class="user-grid">${items
+      .map(
+        (user) => `
+        <button class="user-card" data-user-profile="${esc(user.id)}" type="button">
+          <img src="${esc(imgUrl(user.avatarUrl, 160))}" alt="" loading="lazy" />
+          <strong>${esc(user.nickname)}</strong>
+          <span>${formatCount(user.follows || 0)} 关注 · ${formatCount(user.followeds || 0)} 粉丝</span>
+        </button>`
+      )
+      .join("")}</div>`;
+  }
+
+  function renderRadioGrid(items) {
+    if (!items.length) return renderInlineEmpty("暂无电台", "换一个关键词试试。");
+    return `<div class="playlist-grid">${items
+      .map(
+        (radio) => `
+        <button class="playlist-card" data-radio="${esc(radio.id)}" type="button">
+          <span class="playlist-cover"><img src="${esc(imgUrl(radio.cover, 300))}" alt="" loading="lazy" /><span class="play-count">${formatCount(radio.programCount)} 期</span></span>
+          <strong class="playlist-name">${esc(radio.name)}</strong>
+          <span class="playlist-creator">${esc(radio.creator || "网易云电台")}</span>
+        </button>`
+      )
+      .join("")}</div>`;
+  }
+
   function renderChartGrid(items) {
     if (!items.length) return renderInlineEmpty("暂无榜单", "稍后再来看看。");
     return `<div class="chart-grid">${items.map(renderChartCard).join("")}</div>`;
@@ -2866,7 +4598,33 @@
       </button>`;
   }
 
-  function renderSongTable(songs) {
+  function songBadgeMarkup(song) {
+    const badges = song.badges || {};
+    const tags = [];
+    if (badges.vip && !badges.paid) tags.push({ text: "VIP", cls: "vip" });
+    if (badges.paid) tags.push({ text: "付费", cls: "paid" });
+    if (badges.trial) tags.push({ text: "试听", cls: "trial" });
+    if (badges.noCopyright) tags.push({ text: "无版权", cls: "muted" });
+    if (!tags.length) return "";
+    return `<span class="song-badges">${tags
+      .map((tag) => `<em class="song-badge ${tag.cls}">${tag.text}</em>`)
+      .join("")}</span>`;
+  }
+
+  function songDetailTitle(song) {
+    const badges = song.badges || {};
+    const parts = [
+      `歌曲 ID：${song.id}`,
+      `最高音质：${badges.maxLevelLabel || LEVEL_TAG[badges.maxLevel]?.text || "未知"}`,
+      `可播放：${badges.canPlay === false ? "否" : "是"}`,
+      `可下载：${badges.canDownload === false ? "否" : "是"}`,
+      `费用：${badges.fee === 1 || badges.fee === 8 ? "VIP" : badges.fee === 4 ? "付费" : "免费"}`
+    ];
+    if (song.album) parts.push(`专辑：${song.album}`);
+    return parts.join("\n");
+  }
+
+  function renderSongTable(songs, options = {}) {
     if (!songs.length) return renderInlineEmpty("暂无歌曲", "换一个页面看看。");
     const rows = songs
       .map((song, index) => {
@@ -2874,19 +4632,31 @@
         const playing = active && !audio.paused;
         const tag = LEVEL_TAG[song.maxLevel] || null;
         const liked = state.likedIds.has(song.id);
+        const selected = state.playlistSelected.has(String(song.id));
         return `
-          <div class="song-row ${active ? "active" : ""}" data-index="${index}" data-id="${esc(song.id)}">
-            <span class="song-index">${playing ? equalizerMarkup() : index + 1}</span>
+          <div class="song-row ${active ? "active" : ""} ${selected ? "selected" : ""}" data-index="${index}" data-id="${esc(song.id)}" title="${esc(songDetailTitle(song))}">
+            <span class="song-index">${
+              options.selectable
+                ? `<input class="song-select" type="checkbox" data-song-select="${esc(song.id)}" ${selected ? "checked" : ""} aria-label="选择歌曲" />`
+                : playing
+                  ? equalizerMarkup()
+                  : index + 1
+            }</span>
             <div class="song-title-cell">
               <span class="song-thumb"><img src="${esc(imgUrl(song.cover, 100))}" alt="" loading="lazy" /></span>
-              <span class="song-copy"><strong>${esc(song.name)}</strong><small>${esc(song.artistText)}</small></span>
+              <span class="song-copy">
+                <span class="song-name-line"><strong>${esc(song.name)}</strong>${songBadgeMarkup(song)}</span>
+                <small>${esc(song.artistText)}${song.alia?.length ? ` · ${esc(song.alia.join(" / "))}` : ""}</small>
+              </span>
             </div>
-            <span class="song-album">${esc(song.album || "—")}</span>
-            <span class="song-quality">${tag ? `<span class="quality-tag ${tag.className}">${tag.text}</span>` : ""}</span>
+            <span class="song-album" data-album-link="${esc(song.albumId || "")}">${esc(song.album || "—")}</span>
+            <span class="song-quality">${tag ? `<span class="quality-tag ${tag.className}">${tag.text}</span>` : ""}${song.badges?.trial ? `<span class="quality-trial">试听</span>` : ""}</span>
             <span class="song-duration">${formatTime((song.duration || 0) / 1000)}</span>
             <span class="row-actions-cell">
-              <button class="row-parse" data-parse-song-id="${esc(song.id)}" type="button" aria-label="一键解析">${icon("wave")}</button>
-              <button class="row-like ${liked ? "liked" : ""}" data-like="${esc(song.id)}" type="button" aria-label="喜欢">${icon(liked ? "heart-fill" : "heart")}</button>
+              <button class="row-parse" data-play-next="${esc(song.id)}" type="button" aria-label="下一首播放" title="下一首播放">${icon("list")}</button>
+              <button class="row-parse" data-parse-song-id="${esc(song.id)}" type="button" aria-label="一键解析" title="音质解析">${icon("wave")}</button>
+              <button class="row-like ${liked ? "liked" : ""}" data-like="${esc(song.id)}" type="button" aria-label="喜欢" title="喜欢/取消喜欢">${icon(liked ? "heart-fill" : "heart")}</button>
+              <button class="row-more" data-song-more="${esc(song.id)}" type="button" aria-label="更多操作" title="更多操作">${icon("more")}</button>
             </span>
           </div>`;
       })
@@ -2901,6 +4671,367 @@
 
   function renderInlineEmpty(title, copy) {
     return `<div class="empty-state" style="min-height:240px"><span class="empty-icon">${icon("music")}</span><h2>${esc(title)}</h2><p>${esc(copy)}</p></div>`;
+  }
+
+  /* ---------------- private roam / heart / API console / MV ---------------- */
+
+  async function loadFmPage(refresh = false) {
+    if (!state.user) {
+      renderLoginPrompt("登录后开启私人漫游", "私人漫游会根据你的听歌偏好持续推荐歌曲。");
+      return;
+    }
+    if (!refresh && state.fmSongs.length) {
+      renderFmPage();
+      return;
+    }
+    renderLoading();
+    try {
+      const batches = await Promise.all([
+        api("/api/personal-fm"),
+        api("/api/personal-fm"),
+        api("/api/personal-fm"),
+        api("/api/personal-fm")
+      ]);
+      const seen = new Set();
+      const songs = [];
+      for (const batch of batches) {
+        for (const song of batch.songs || []) {
+          if (seen.has(song.id)) continue;
+          seen.add(song.id);
+          songs.push(song);
+        }
+      }
+      state.fmSongs = songs;
+      state.pageSongs = state.fmSongs;
+      if (state.route.name === "fm") renderFmPage();
+    } catch (error) {
+      if (state.route.name === "fm") renderError(error?.message || "私人漫游加载失败");
+    }
+  }
+
+  function renderFmPage() {
+    const songs = state.fmSongs || [];
+    els.page.innerHTML = `
+      <div class="page-inner">
+        <div class="fm-hero">
+          <div class="fm-orb">${icon("spark")}</div>
+          <div class="fm-copy">
+            <p class="eyebrow">PRIVATE ROAM</p>
+            <h1>私人漫游</h1>
+            <p>根据你的口味持续推荐。播放完当前列表后，再点一次换一批。</p>
+            <div class="detail-actions">
+              <button class="primary-button" data-play-all type="button">${icon("play")}播放这批</button>
+              <button class="ghost-button" data-fm-refresh type="button">${icon("refresh")}换一批</button>
+              <button class="ghost-button" data-nav="heart" type="button">${icon("spark")}心动模式</button>
+            </div>
+          </div>
+        </div>
+        <div class="section-head"><div><h2>为你漫游</h2><p>${songs.length} 首歌曲</p></div></div>
+        ${songs.length ? renderSongTable(songs) : renderInlineEmpty("暂时没有漫游歌曲", "稍后再试，或先播放几首歌让系统更了解你。")}
+      </div>`;
+  }
+
+  function renderHeartPage() {
+    const current = state.current;
+    els.page.innerHTML = `
+      <div class="page-inner">
+        <div class="fm-hero heart-hero">
+          <div class="fm-orb">${icon("heart-fill")}</div>
+          <div class="fm-copy">
+            <p class="eyebrow">HEARTBEAT MODE</p>
+            <h1>心动模式</h1>
+            <p>以当前歌曲为种子，从你的歌单里找相似又心动的歌。</p>
+            <div class="detail-actions">
+              <button class="primary-button" data-heart-start type="button" ${current ? "" : "disabled"}>${icon("spark")}${current ? `从《${esc(current.name)}》开始` : "先播放一首歌"}</button>
+              <button class="ghost-button" data-nav="fm" type="button">${icon("spark")}私人漫游</button>
+            </div>
+          </div>
+        </div>
+        <div class="heart-preview">
+          <h2>心动提示</h2>
+          <p>心动模式会读取你喜欢的音乐歌单，并根据当前歌曲的旋律、节奏和风格生成推荐。登录状态与歌单权限会影响推荐结果。</p>
+          <div class="heart-steps">
+            <span><em>1</em>播放任意歌曲</span>
+            <span><em>2</em>点击开始</span>
+            <span><em>3</em>自动加入播放队列</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function startHeartMode() {
+    if (!state.current?.id) {
+      showToast("先播放一首歌，再开启心动模式");
+      return;
+    }
+    showToast("正在生成心动歌单…");
+    try {
+      const data = await api(
+        `/api/heart?start=${encodeURIComponent(state.current.id)}&count=20`
+      );
+      const songs = data.songs || [];
+      if (!songs.length) {
+        showToast("没有找到心动歌曲，换一首歌试试");
+        return;
+      }
+      state.pageSongs = songs;
+      playQueue(songs, 0);
+      showToast(`心动模式已开始，共 ${songs.length} 首`);
+    } catch (error) {
+      showToast(error?.message || "心动模式启动失败");
+    }
+  }
+
+  function renderMvPage(data) {
+    const mv = data.mv || {};
+    els.page.innerHTML = `
+      <div class="page-inner">
+        <div class="page-head">
+          <div><p class="eyebrow">MUSIC VIDEO</p><h1>${esc(mv.name || "MV")}</h1><p class="sub">${esc(mv.artist || "网易云音乐")} · ${formatCount(mv.playCount || 0)} 次播放</p></div>
+          <button class="ghost-button" data-back type="button">${icon("arrow-left")}返回</button>
+        </div>
+        <div class="mv-page-player">
+          ${data.url ? `<video src="${esc(data.url)}" controls autoplay playsinline preload="metadata"></video>` : renderInlineEmpty("MV 地址暂不可用", "可能受版权或地区限制。")}
+        </div>
+        ${mv.briefDesc ? `<p class="detail-desc">${esc(mv.briefDesc)}</p>` : ""}
+      </div>`;
+  }
+
+  const API_PATH_MAP = {
+    "/search": "/api/cloudsearch/pc",
+    "/search/suggest": "/api/search/suggest/web",
+    "/search/hot": "/api/hotsearchlist/get",
+    "/song/url/v1": "/api/song/enhance/player/url/v1",
+    "/song/detail": "/api/v3/song/detail",
+    "/song/lyric": "/api/song/lyric",
+    "/lyric": "/api/song/lyric",
+    "/playlist/detail": "/api/v6/playlist/detail",
+    "/playlist/track/all": "/api/v6/playlist/detail",
+    "/playlist/create": "/api/playlist/create",
+    "/playlist/tracks": "/api/playlist/manipulate/tracks",
+    "/playlist/subscribe": "/api/playlist/subscribe",
+    "/user/account": "/api/nuser/account/get",
+    "/user/playlist": "/api/user/playlist",
+    "/user/cloud": "/api/v1/cloud/get",
+    "/user/detail": "/api/v1/user/detail/{uid}",
+    "/user/subcount": "/api/subcount",
+    "/user/level": "/api/user/level",
+    "/toplist": "/api/toplist",
+    "/toplist/detail": "/api/toplist/detail",
+    "/personalized": "/api/personalized/playlist",
+    "/personalized/newsong": "/api/personalized/newsong",
+    "/personalized/mv": "/api/personalized/mv",
+    "/personalized/privatecontent": "/api/personalized/privatecontent",
+    "/recommend/songs": "/api/v1/discovery/recommend/songs",
+    "/recommend/resource": "/api/v1/discovery/recommend/resource",
+    "/album": "/api/v1/album/{id}",
+    "/artists": "/api/v1/artist/{id}",
+    "/artist/songs": "/api/v1/artist/songs",
+    "/artist/albums": "/api/artist/albums/{id}",
+    "/artist/mvs": "/api/artist/mvs",
+    "/artist/sub": "/api/artist/sub",
+    "/artist/sublist": "/api/artist/sublist",
+    "/mv/detail": "/api/v1/mv/detail",
+    "/mv/url": "/api/song/enhance/play/mv/url",
+    "/mv/all": "/api/mv/all",
+    "/comment/music": "/api/v1/resource/comments/R_SO_4_{id}",
+    "/comment/playlist": "/api/v1/resource/comments/A_PL_0_{id}",
+    "/comment/album": "/api/v1/resource/comments/R_AL_3_{id}",
+    "/comment/mv": "/api/v1/resource/comments/R_MV_5_{id}",
+    "/like": "/api/radio/like",
+    "/likelist": "/api/song/like/get",
+    "/personal_fm": "/api/v1/radio/get",
+    "/playmode/intelligence/list": "/api/playmode/intelligence/list",
+    "/cloud": "/api/cloud/upload/check",
+    "/cloud/match": "/api/cloud/user/song/match",
+    "/cloud/delete": "/api/cloud/del",
+    "/banner": "/api/v2/banner/get",
+    "/album/new": "/api/album/new",
+    "/playlist/catlist": "/api/playlist/catalogue",
+    "/playlist/list": "/api/playlist/list",
+    "/dj/recommend": "/api/djradio/recommend/v1",
+    "/event": "/api/v1/event/get",
+    "/msg/private": "/api/msg/private/users"
+  };
+
+  async function loadApiCatalog() {
+    if (state.apiCatalog) return;
+    try {
+      const [catalogResponse, mapResponse] = await Promise.all([
+        fetch("/api-catalog.json"),
+        fetch("/api-map.json").catch(() => null)
+      ]);
+      state.apiCatalog = await catalogResponse.json();
+      state.apiPathMap = mapResponse ? await mapResponse.json() : {};
+      if (!state.apiSelected) {
+        state.apiSelected =
+          state.apiCatalog.find((item) => item.path === "/toplist") ||
+          state.apiCatalog.find((item) => item.path === "/search") ||
+          state.apiCatalog.find((item) => item.method === "GET" && !item.path.includes("login")) ||
+          state.apiCatalog[0] ||
+          null;
+      }
+    } catch {
+      state.apiCatalog = [];
+      state.apiPathMap = {};
+    }
+  }
+
+  function apiCategories() {
+    return ["全部", ...new Set((state.apiCatalog || []).map((item) => item.category))];
+  }
+
+  function renderApiEndpointList() {
+    const query = (state.apiQuery || "").toLowerCase();
+    const items = (state.apiCatalog || []).filter((item) => {
+      if (state.apiCategory !== "全部" && item.category !== state.apiCategory) return false;
+      if (!query) return true;
+      return `${item.name} ${item.path} ${item.description}`.toLowerCase().includes(query);
+    });
+    if (!items.length) return '<p class="muted-copy">没有匹配的接口</p>';
+    return items
+      .slice(0, 300)
+      .map(
+        (item) => `<button class="api-endpoint ${state.apiSelected && state.apiSelected.path === item.path && state.apiSelected.method === item.method ? "active" : ""}" data-api-path="${esc(`${item.method} ${item.path}`)}" type="button">
+          <em class="api-method ${item.method.toLowerCase()}">${esc(item.method)}</em>
+          <span><strong>${esc(item.name)}</strong><small>${esc(item.path)}</small></span>
+        </button>`
+      )
+      .join("");
+  }
+
+  function apiDefaultParams(endpoint) {
+    const params = {};
+    for (const param of endpoint?.params || []) {
+      if (param.default !== undefined && param.default !== null && param.default !== "") {
+        params[param.name] = param.default;
+      } else {
+        params[param.name] = "";
+      }
+    }
+    if (endpoint?.path === "/search") {
+      params.s = params.keywords || params.s || "";
+      delete params.keywords;
+    }
+    if (endpoint?.path === "/song/url/v1" && params.id !== undefined) {
+      params.ids = `[${params.id}]`;
+      params.encodeType = "flac";
+      delete params.id;
+    }
+    if (endpoint?.path === "/song/detail" && params.ids !== undefined) {
+      params.c = JSON.stringify(
+        String(params.ids)
+          .split(",")
+          .filter(Boolean)
+          .map((id) => ({ id: id.trim() }))
+      );
+    }
+    return params;
+  }
+
+  function apiUpstreamPath(endpoint) {
+    if (!endpoint) return "";
+    const params = apiDefaultParams(endpoint);
+    const mapped =
+      state.apiPathMap?.[endpoint.path] ||
+      API_PATH_MAP[endpoint.path] ||
+      `/api${endpoint.path}`;
+    return mapped
+      .replace("{uid}", params.uid || state.user?.userId || "")
+      .replace("{id}", params.id || params.uid || params.songId || params.pid || "");
+  }
+
+  function renderApiConsole() {
+    const catalog = state.apiCatalog || [];
+    if (!catalog.length) {
+      els.page.innerHTML = `<div class="page-inner"><div class="loading-state"><span class="spinner"></span><span>正在加载接口目录…</span></div></div>`;
+      return;
+    }
+    const selected = state.apiSelected;
+    const result = state.apiResult;
+    els.page.innerHTML = `
+      <div class="page-inner api-page">
+        <div class="page-head">
+          <div><p class="eyebrow">API CONSOLE / ${catalog.length} ENDPOINTS</p><h1>API 控制台</h1><p class="sub">覆盖 NeteaseCloudMusicApi 文档的 ${catalog.length} 个接口。选择接口、填写参数、查看原始 JSON。</p></div>
+          <span class="date-chip">${apiCategories().length - 1} 个分类</span>
+        </div>
+        <div class="api-layout">
+          <aside class="api-sidebar">
+            <input id="apiSearchInput" type="search" value="${esc(state.apiQuery || "")}" placeholder="搜索接口名称或路径" />
+            <div class="api-categories">
+              ${apiCategories()
+                .map(
+                  (category) =>
+                    `<button class="${state.apiCategory === category ? "active" : ""}" data-api-category="${esc(category)}" type="button">${esc(category)}</button>`
+                )
+                .join("")}
+            </div>
+            <div class="api-endpoint-list" id="apiEndpointList">${renderApiEndpointList()}</div>
+          </aside>
+          <section class="api-main">
+            ${
+              selected
+                ? `<div class="api-detail-head">
+                    <em class="api-method ${selected.method.toLowerCase()}">${esc(selected.method)}</em>
+                    <div><h2>${esc(selected.name)}</h2><p>${esc(selected.description || "暂无说明")}</p></div>
+                  </div>
+                  <div class="api-doc-path"><code>${esc(selected.method)} ${esc(selected.path)}</code><button class="text-button" data-copy-api-path type="button">复制</button></div>
+                  <label class="field"><span>上游接口路径</span><input id="apiUpstreamInput" type="text" value="${esc(apiUpstreamPath(selected))}" spellcheck="false" /></label>
+                  <label class="field"><span>参数 JSON</span><textarea id="apiParamsInput" rows="10" spellcheck="false">${esc(JSON.stringify(apiDefaultParams(selected), null, 2))}</textarea></label>
+                  <div class="api-run-row">
+                    <button class="primary-button" data-api-run type="button" ${state.apiRunning ? "disabled" : ""}>${icon("play")}${state.apiRunning ? "请求中…" : "执行接口"}</button>
+                    <span>只允许 /api/ 开头的网易云接口，登录态自动附带。</span>
+                  </div>
+                  ${
+                    result
+                      ? `<div class="api-result">
+                          <div class="api-result-head"><strong>响应</strong><span>${result.took || 0} ms · ${result.path || ""}</span></div>
+                          <pre>${esc(JSON.stringify(result.data, null, 2))}</pre>
+                        </div>`
+                      : ""
+                  }`
+                : `<div class="api-empty">
+                    <span class="api-empty-icon">${icon("wave")}</span>
+                    <h2>选择一个接口开始调试</h2>
+                    <p>左侧列出文档中的全部接口。选择后可编辑上游路径与参数，直接调用当前登录账号的网易云接口。</p>
+                    <p class="muted-copy">提示：部分接口需要特定参数结构或加密方式，控制台会尽量透传并展示原始返回。</p>
+                  </div>`
+            }
+          </section>
+        </div>
+      </div>`;
+  }
+
+  async function runApiConsole() {
+    if (!state.apiSelected) return;
+    const path = $("apiUpstreamInput")?.value.trim();
+    const raw = $("apiParamsInput")?.value.trim() || "{}";
+    if (!path) {
+      showToast("请填写上游接口路径");
+      return;
+    }
+    let params;
+    try {
+      params = JSON.parse(raw || "{}");
+    } catch {
+      showToast("参数不是合法的 JSON");
+      return;
+    }
+    state.apiRunning = true;
+    renderApiConsole();
+    try {
+      const data = await postJson("/api/ncm", { path, params });
+      state.apiResult = data;
+    } catch (error) {
+      state.apiResult = {
+        path,
+        took: 0,
+        data: { error: error?.message || "请求失败" }
+      };
+    } finally {
+      state.apiRunning = false;
+      renderApiConsole();
+    }
   }
 
   /* ---------------- player ---------------- */
@@ -3135,6 +5266,18 @@
     }
   }
 
+  function openMobileDrawer() {
+    if (!els.mobileDrawer) return;
+    els.mobileDrawer.hidden = false;
+    document.body.classList.add("mobile-drawer-open");
+  }
+
+  function closeMobileDrawer() {
+    if (!els.mobileDrawer) return;
+    els.mobileDrawer.hidden = true;
+    document.body.classList.remove("mobile-drawer-open");
+  }
+
   function openNowPlaying() {
     if (!state.current) {
       showToast("先播放一首歌");
@@ -3319,6 +5462,9 @@
   function updateNpIcon() {
     const playing = Boolean(state.current && audio.src && !audio.paused);
     els.npPlayIcon.innerHTML = `<use href="#i-${playing ? "pause" : "play"}"></use>`;
+    if (els.mobilePlayBtn) {
+      els.mobilePlayBtn.innerHTML = `<svg><use href="#i-${playing ? "pause" : "play"}"></use></svg>`;
+    }
   }
 
   function syncRows() {
@@ -3686,7 +5832,8 @@
     els.queueList.innerHTML = state.queue
       .map(
         (song, index) => `
-        <div class="queue-item ${state.current?.id === song.id ? "active" : ""}" data-queue-index="${index}">
+        <div class="queue-item ${state.current?.id === song.id ? "active" : ""}" data-queue-index="${index}" draggable="true">
+          <span class="queue-drag" aria-hidden="true">⋮⋮</span>
           <img src="${esc(imgUrl(song.cover, 80))}" alt="" loading="lazy" />
           <span class="queue-copy"><strong>${esc(song.name)}</strong><span>${esc(song.artistText)}</span></span>
           <button class="queue-remove" data-queue-remove="${index}" type="button" aria-label="从队列移除">${icon("close")}</button>
@@ -4074,8 +6221,8 @@
         else startQr();
       } else {
         els.qrLoading.hidden = false;
-        els.qrLoading.textContent = "配置 NETEASE_API_BASE 后可扫码登录";
-        els.qrTip.textContent = "扫码登录需要连接 NeteaseCloudMusicApi";
+        els.qrLoading.textContent = "登录服务暂时不可用";
+        els.qrTip.textContent = "请稍后刷新，或改用 Cookie 登录";
       }
     } else {
       stopQr();
@@ -4104,13 +6251,20 @@
     try {
       const data = await api("/api/auth/qr-start");
       if (els.loginModal.hidden || state.activeAuthTab !== "qr") return;
-      if (!data.qrimg) throw new Error("接口没有返回二维码图片");
+      let qrSrc = data.qrimg || "";
+      if (!qrSrc && data.qrurl && typeof window.qrcode === "function") {
+        const qr = window.qrcode(0, "M");
+        qr.addData(data.qrurl);
+        qr.make();
+        qrSrc = qr.createDataURL(6, 4);
+      }
+      if (!qrSrc) throw new Error("二维码生成失败");
       state.qrKey = data.key;
       els.qrImage.onload = () => {
         els.qrLoading.hidden = true;
         els.qrImage.hidden = false;
       };
-      els.qrImage.src = data.qrimg;
+      els.qrImage.src = qrSrc;
       els.qrTip.textContent = "打开网易云音乐 App，扫描二维码登录";
       startQr();
     } catch (error) {
@@ -4534,4 +6688,80 @@
       /* ignore */
     }
   }
+
+  function readJsonPref(key, fallback = null) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  /* ---------------- playback persistence ---------------- */
+
+  const PLAYBACK_KEY = "sy-playback-v2";
+
+  function savePlayback() {
+    if (!state.current) return;
+    try {
+      writeJsonPref(PLAYBACK_KEY, {
+        current: state.current,
+        queue: state.queue.slice(0, 300),
+        queueIndex: state.queueIndex,
+        time: Number(audio.currentTime) || 0,
+        duration: state.duration || 0,
+        volume: state.volume,
+        level: state.level,
+        mode: state.playMode,
+        at: Date.now()
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function scheduleSavePlayback() {
+    clearTimeout(state.playbackTimer);
+    state.playbackTimer = setTimeout(savePlayback, 1200);
+  }
+
+  async function restorePlayback() {
+    if (state.playbackRestored) return;
+    state.playbackRestored = true;
+    const saved = readJsonPref(PLAYBACK_KEY);
+    if (!saved?.current?.id) return;
+    state.queue = Array.isArray(saved.queue) && saved.queue.length ? saved.queue : [saved.current];
+    state.queueIndex = Number.isInteger(saved.queueIndex)
+      ? Math.max(0, Math.min(saved.queueIndex, state.queue.length - 1))
+      : 0;
+    if (QUALITY[saved.level]) state.level = saved.level;
+    if (Number.isFinite(saved.volume)) {
+      state.volume = Math.max(0, Math.min(1, saved.volume));
+      audio.volume = state.volume;
+      els.volume.value = String(state.volume);
+      updateVolumeUI(state.volume);
+    }
+    if (["loop", "single", "shuffle"].includes(saved.mode)) {
+      state.playMode = saved.mode;
+      updatePlayModeUI();
+    }
+    els.qualitySelect.value = state.level;
+    els.npQualitySelect.value = state.level;
+    state.current = saved.current;
+    renderPlayer();
+    renderNowPlaying(false);
+    updateQueueUI();
+    syncRows();
+    if (saved.current.local && saved.current.blob) {
+      state.pendingSeek = Number(saved.time) || 0;
+      showToast("已恢复上次的播放队列");
+      return;
+    }
+    const seek = Number(saved.time) || 0;
+    await loadTrack(saved.current, { autoplay: false, seek });
+    state.pendingSeek = seek;
+    showToast(`已恢复上次播放：${saved.current.name || "歌曲"}`);
+  }
 })();
+
