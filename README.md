@@ -4,7 +4,7 @@
 > 自包含后端、无需外部 API 服务、PC / 手机双端适配，支持歌单管理、音乐云盘、8 档音质解析、批量下载与 423 个网易云接口调试。
 
 **在线体验：** <https://music.blueni.dpdns.org>  
-**备用地址：** <https://music.blue-ni.eu.cc> · <https://shengyu-cloudflare.hua-lanni.workers.dev>
+**备用地址：** <https://music.blue-ni.eu.cc> 
 
 ![首页](docs/home.png)
 
