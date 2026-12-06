@@ -4,7 +4,7 @@
 > 自包含后端、无需外部 API 服务、PC / 手机双端适配，支持歌单管理、音乐云盘、8 档音质解析、批量下载与 423 个网易云接口调试。
 
 **在线体验：** <https://music.blueni.dpdns.org>  
-**备用地址：** <https://music.blue-ni.eu.cc> 
+**备用地址：** <https://music.blue-ni.eu.cc> · <https://shengyu-cloudflare.hua-lanni.workers.dev>
 
 ![首页](docs/home.png)
 
@@ -176,15 +176,17 @@
 
    | 配置项 | 值 |
    | --- | --- |
-   | Root directory | 仓库根目录（若项目在子目录，填写 `netease-cloudflare`） |
-   | Build command | `npm install` |
+   | Root directory | 仓库根目录（若项目在子目录，填写实际项目目录） |
+   | Build command | `pnpm install --frozen-lockfile` |
    | Deploy command | `npx wrangler deploy` |
 
-   也可以使用 pnpm：
+   如果 Build command 不支持 pnpm，使用：
 
    ```bash
    corepack enable && pnpm install --frozen-lockfile
    ```
+
+   **不要使用 `npm install`**：Cloudflare 已自动用 pnpm 安装依赖，再执行 npm 会出现 `Cannot read properties of null (reading 'edgesOut')`。
 
    构建命令和部署命令分别填写。
 
@@ -195,7 +197,7 @@
    | `NCM_COOKIE` | 否 | 仅私有部署可选。公开部署建议留空，让访客自己登录，避免账号被他人使用 |
    | `ACCESS_PASSWORD` | 否 | 给整站加一个 HTTP Basic 访问密码，公开部署建议设置 |
 
-6. 点击 **Deploy**。Cloudflare 会自动执行 `npm install` 和 `npx wrangler deploy`，并在 `*.workers.dev` 分配地址。
+6. 点击 **Deploy**。Cloudflare 会自动检测 pnpm、执行 `pnpm install --frozen-lockfile` 和 `npx wrangler deploy`，并在 `*.workers.dev` 分配地址。
 7. 如需自定义域名：Workers → 你的 Worker → Settings → Domains & Routes → Add custom domain。
 
 > GitHub 授权弹窗必须由仓库所有者本人在 Cloudflare 控制台完成，无法通过 API 代替。
@@ -205,8 +207,8 @@
 ### 方式二：Wrangler 命令行部署
 
 ```bash
-cd netease-cloudflare
-npm install
+cd shengyu-cloudflare
+pnpm install --frozen-lockfile
 npx wrangler login
 npx wrangler secret put NCM_COOKIE   # 可选，粘贴 MUSIC_U=...
 npx wrangler deploy
@@ -274,10 +276,10 @@ ACCESS_PASSWORD=your_password
 ## 本地开发
 
 ```bash
-cd netease-cloudflare
-npm install
+cd shengyu-cloudflare
+pnpm install --frozen-lockfile
 cp .dev.vars.example .dev.vars    # Windows: Copy-Item .dev.vars.example .dev.vars
-npm run dev
+pnpm dev
 ```
 
 打开 <http://localhost:8787>。

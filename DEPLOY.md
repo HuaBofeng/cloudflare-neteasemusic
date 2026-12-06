@@ -58,18 +58,16 @@ node_modules/
 | --- | --- | --- |
 | Project name | `shengyu-cloudflare` | 最终地址会带这个名字 |
 | Root directory | `/` | 如果仓库根目录就是本项目；如果项目在子目录，填 `netease-cloudflare` |
-| Build command | `npm install` | 安装 `wrangler` |
+| Build command | `pnpm install --frozen-lockfile` | 使用仓库自带的 pnpm-lock.yaml |
 | Deploy command | `npx wrangler deploy` | 读取 `wrangler.jsonc` 并部署 |
-| Node version | `20` 或 `22` | 在高级设置里可选 |
+| Node version | `22` | 在高级设置里可选 |
 
-如果你更习惯 pnpm，也可以：
+> **不要使用 `npm install`**。仓库使用 pnpm-lock.yaml，Cloudflare 也会自动用 pnpm 安装依赖；再执行 npm install 会出现 `Cannot read properties of null (reading 'edgesOut')`。
+
+如果 Build command 输入框不支持 pnpm，使用：
 
 ```bash
-# Build command
 corepack enable && pnpm install --frozen-lockfile
-
-# Deploy command
-npx wrangler deploy
 ```
 
 > 项目没有构建产物，`public/` 会作为 Workers Static Assets 直接上传。
@@ -93,10 +91,11 @@ npx wrangler deploy
 点击 **Deploy**。Cloudflare 会自动：
 
 1. 拉取 GitHub 仓库；
-2. 执行 `npm install`；
-3. 执行 `npx wrangler deploy`；
-4. 上传 Worker 与 `public/` 静态资源；
-5. 分配 `https://<project>.<subdomain>.workers.dev`。
+2. 自动检测并执行 pnpm install；
+3. 执行 Build command（`pnpm install --frozen-lockfile`）；
+4. 执行 `npx wrangler deploy`；
+5. 上传 Worker 与 `public/` 静态资源；
+6. 分配 `https://<project>.<subdomain>.workers.dev`。
 
 首次部署通常 1–3 分钟。之后每次推送 `main` 都会自动重新部署。
 
@@ -123,8 +122,8 @@ npx wrangler deploy
 ### 1. 安装依赖
 
 ```bash
-cd netease-cloudflare
-npm install
+cd shengyu-cloudflare
+pnpm install --frozen-lockfile
 ```
 
 ### 2. 登录 Cloudflare
@@ -181,7 +180,7 @@ https://shengyu-cloudflare.<subdomain>.workers.dev
 ### 5. 本地预览
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 默认 <http://localhost:8787>。
@@ -297,6 +296,26 @@ Dashboard → Worker → Settings → Variables and Secrets → 编辑 / 删除�
 ---
 
 ## 六、常见问题
+
+### 0. 构建报错 `Cannot read properties of null (reading 'edgesOut')`
+
+原因：Cloudflare 已自动执行 pnpm install，随后又执行了 `npm install`，两套包管理器混用破坏 node_modules。
+
+修复：
+
+1. 打开 Cloudflare Workers Builds 配置；
+2. 把 **Build command** 从 `npm install` 改为：
+   ```bash
+   pnpm install --frozen-lockfile
+   ```
+3. **Deploy command** 保持：
+   ```bash
+   npx wrangler deploy
+   ```
+4. 保存后重新部署；
+5. 如果仍失败，在 Cloudflare 构建设置中清理 build cache 后重试。
+
+不要同时提交 `package-lock.json` 和 `pnpm-lock.yaml`，也不要让构建脚本执行 `npm install`。
 
 ### 1. 页面能打开，但没有歌单 / 每日推荐
 
