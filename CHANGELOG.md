@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.2 — 2026-12-06
+
+### 变更
+
+- 音质解析直接返回网易云 CDN 直链
+- 歌曲行、解析表格、批量下载全部改用网易云直链
+- 移除 Worker 音频流式转发；`/api/download`、`/api/stream`、云盘下载改为 302 跳转
+- 不再设置 Content-Disposition，跨域直链由浏览器处理
+- 更新 README / DEVELOPMENT 下载说明
+
 ## 2.0.1 — 2026-12-05
 
 ### 修复

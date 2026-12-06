@@ -1304,37 +1304,60 @@
     openAppModal("qualitySheet");
   }
 
+  function openDirectAudio(url) {
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noreferrer";
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function resolveDirectAudio(songId, level) {
+    const data = await api(
+      `/api/song?id=${encodeURIComponent(songId)}&level=${encodeURIComponent(level)}`
+    );
+    if (!data?.audio?.url) {
+      throw new Error(data?.audioError || "网易云没有返回可用直链");
+    }
+    return data.audio.url;
+  }
+
   async function runQualityAction(button) {
     const mode = button.dataset.qualityAction;
     const level = button.dataset.level;
     const song = state.qualitySheetSong;
     if (!song) return;
     if (mode === "download") {
-      const a = document.createElement("a");
-      a.href = `/api/download?id=${encodeURIComponent(song.id)}&level=${encodeURIComponent(level)}`;
-      a.download = "";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      closeAppModal("qualitySheet");
-      showToast("已开始下载，若浏览器拦截请允许多文件下载");
+      button.disabled = true;
+      try {
+        const url = await resolveDirectAudio(song.id, level);
+        openDirectAudio(url);
+        showToast("已解析网易直链，正在打开音频地址");
+      } catch (error) {
+        showToast(error?.message || "直链解析失败");
+      } finally {
+        button.disabled = false;
+        closeAppModal("qualitySheet");
+      }
       return;
     }
     if (mode === "batch") {
       const list = state.batchDownloadSongs || [];
       closeAppModal("qualitySheet");
       if (!list.length) return;
-      showToast(`开始批量下载 ${list.length} 首，浏览器可能询问是否允许多文件下载`);
-      list.forEach((item, index) => {
-        setTimeout(() => {
-          const a = document.createElement("a");
-          a.href = `/api/download?id=${encodeURIComponent(item.id)}&level=${encodeURIComponent(level)}`;
-          a.download = "";
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-        }, index * 1300);
-      });
+      showToast(`开始解析 ${list.length} 首网易直链`);
+      for (const [index, item] of list.entries()) {
+        try {
+          const url = await resolveDirectAudio(item.id, level);
+          setTimeout(() => openDirectAudio(url), index * 1200);
+        } catch (error) {
+          showToast(`${item.name || item.id}：${error?.message || "直链解析失败"}`);
+        }
+      }
       return;
     }
     button.disabled = true;
@@ -3446,7 +3469,7 @@
               ? `<p class="list-end">已加载全部 ${songs.length} 首</p>`
               : ""
         }
-        ${renderParseNote("批量下载会逐首请求 Worker 转发，浏览器可能询问是否允许多文件下载。")}
+        ${renderParseNote("批量下载会逐首解析网易直链，浏览器可能询问是否允许多文件下载。")}
       </div>`;
   }
 
@@ -3483,7 +3506,7 @@
           <span class="parse-track-quality">${tag ? `<span class="quality-tag ${tag.className}">${tag.text}</span>` : "—"}${statusText ? `<span class="parse-status ${parsed?.status || quality?.status || ""}">${statusText}</span>` : ""}</span>
           <span class="parse-track-duration">${formatTime((song.duration || 0) / 1000)}</span>
           <span class="parse-track-actions">
-            ${quality?.url ? `<a class="parse-download" href="/api/download?id=${encodeURIComponent(song.id)}&level=${encodeURIComponent(state.parseLevel)}" download>${icon("download")}下载</a>` : ""}
+            ${quality?.url ? `<a class="parse-download" href="${esc(quality.url)}" target="_blank" rel="noreferrer" download title="网易云直链，浏览器可能直接打开音频">${icon("download")}下载</a>` : ""}
             <button class="parse-track-button" data-parse-track="${esc(song.id)}" type="button">${cached ? "重新解析" : "解析全部"}</button>
           </span>
         </div>
@@ -3516,9 +3539,7 @@
     const sub = item.url
       ? `${String(item.type || "—").toUpperCase()} · ${item.sr || "—"} Hz${item.trialSeconds ? ` · 试听 ${item.trialSeconds}s` : ""}`
       : item.reason || "当前账号或版权未返回链接";
-    const downloadUrl = item.url
-      ? `/api/download?id=${encodeURIComponent(songId)}&level=${encodeURIComponent(item.key)}`
-      : "";
+    const downloadUrl = item.url || "";
     return `
       <div class="parse-quality-row is-${esc(item.status)} ${item.key === state.parseLevel ? "is-active-level" : ""}">
         <span class="parse-level"><i class="parse-level-dot"></i><span><strong>${esc(item.label)}</strong><small>${esc(item.expected)}</small></span></span>
@@ -3528,13 +3549,13 @@
         <span class="parse-row-actions">
           ${item.url ? `<button class="parse-copy" data-copy-url="${esc(item.url)}" type="button">${icon("link")}复制</button>` : ""}
           ${item.url ? `<button class="parse-copy" data-cloud-import="${esc(songId)}" data-level="${esc(item.key)}" type="button">${icon("cloud")}转存</button>` : ""}
-          ${item.url ? `<a class="parse-download" href="${esc(downloadUrl)}" download>${icon("download")}下载</a>` : `<span class="parse-download is-disabled">${icon("download")}下载</span>`}
+          ${item.url ? `<a class="parse-download" href="${esc(downloadUrl)}" target="_blank" rel="noreferrer" download title="网易云直链">${icon("download")}下载</a>` : `<span class="parse-download is-disabled">${icon("download")}下载</span>`}
         </span>
       </div>`;
   }
 
   function renderParseNote(copy = "") {
-    return `<div class="parse-note">${icon("alert")}<span>${esc(copy || "解析结果来自网易云接口，直链约 20 分钟失效。下载按钮通过本站 Worker 流式转发，不暴露 API 地址。")}</span></div>`;
+    return `<div class="parse-note">${icon("alert")}<span>${esc(copy || "解析结果直接使用网易云 CDN 直链，不经过本站 Worker 转发。直链约 20 分钟失效；若浏览器直接打开音频，请右键另存。")}</span></div>`;
   }
 
   function renderParseEmpty(title, copy) {

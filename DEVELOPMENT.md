@@ -14,7 +14,7 @@
 ## 2. 目录与模块
 
 ```text
-src/worker.js    路由、Session、认证、业务处理器、下载代理
+src/worker.js    路由、Session、认证、业务处理器、直链跳转
 src/ncm.js       网易云直连、Cookie 补全、数据归一化、MD5、音频标签
 public/app.js    SPA：路由、渲染、播放器、交互、弹窗
 public/index.html 应用壳、SVG 图标、弹窗结构
@@ -67,11 +67,12 @@ GET /api/*       → Worker route()
 ```text
 GET /api/download?id=&level=
   → 取歌曲详情 + 目标音质 URL
-  → fetch 音频源（带 Referer）
-  → 流式返回，设置中文 Content-Disposition
+  → 302 Location: 网易云 CDN 直链
 ```
 
-支持 `Range` 透传，便于断点和大文件。
+Worker 不再读取音频流、不转发音频数据，也不设置 `Content-Disposition`。前端解析页直接使用 `/api/parse/song` 返回的 `items[].url`。
+
+> 直链由网易云 CDN 签发，约 20 分钟失效；跨域直链的 `download` 属性可能被浏览器忽略，必要时右键另存。
 
 ## 4. 数据归一化
 

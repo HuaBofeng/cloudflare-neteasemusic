@@ -983,44 +983,14 @@ function sanitizeFilename(name) {
     .slice(0, 100);
 }
 
-async function proxyAudio(request, audioUrl, { filename = "audio.mp3", inline = false } = {}) {
-  const headers = {
-    "User-Agent": USER_AGENT,
-    Referer: "https://music.163.com/",
-    Accept: "*/*"
-  };
-  const range = request.headers.get("Range");
-  if (range) headers.Range = range;
-  let upstream;
-  try {
-    upstream = await fetch(audioUrl, { headers, redirect: "follow" });
-  } catch {
-    throw new HttpError("音频源连接失败", 502, "AUDIO_NETWORK");
-  }
-  if (!upstream.ok && upstream.status !== 206) {
-    throw new HttpError(`音频源返回 HTTP ${upstream.status}`, 502, "AUDIO_HTTP");
-  }
-  const out = new Headers();
-  for (const key of [
-    "content-type",
-    "content-length",
-    "content-range",
-    "accept-ranges",
-    "etag",
-    "last-modified"
-  ]) {
-    const value = upstream.headers.get(key);
-    if (value) out.set(key, value);
-  }
-  out.set("Cache-Control", "no-store");
-  out.set("X-Content-Type-Options", "nosniff");
-  if (!inline) {
-    out.set(
-      "Content-Disposition",
-      `attachment; filename="audio.mp3"; filename*=UTF-8''${encodeURIComponent(filename)}`
-    );
-  }
-  return new Response(upstream.body, { status: upstream.status, headers: out });
+function redirectToAudio(audioUrl) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: audioUrl,
+      "Cache-Control": "no-store"
+    }
+  });
 }
 
 async function handleDownload(env, request, url) {
@@ -1043,7 +1013,7 @@ async function handleDownload(env, request, url) {
   const filename = sanitizeFilename(
     `${detail.song.name} - ${detail.song.artistText} [${quality.actualLabel || level.label}].${ext}`
   );
-  return proxyAudio(request, quality.url, { filename });
+  return redirectToAudio(quality.url);
 }
 
 async function handleStream(env, request, url) {
@@ -1055,7 +1025,7 @@ async function handleStream(env, request, url) {
   if (!result.audio?.url) {
     return json({ ok: false, error: result.audioError || "没有可用音频" }, 502);
   }
-  return proxyAudio(request, result.audio.url, { inline: true });
+  return redirectToAudio(result.audio.url);
 }
 
 async function handleSongCheck(env, request, url) {
@@ -2329,7 +2299,7 @@ async function handleCloudDownload(env, request, url) {
     audioUrl = resolved.audio?.url || "";
   }
   if (!audioUrl) throw new HttpError("云盘歌曲暂时没有可用音频", 502, "NO_AUDIO");
-  return proxyAudio(request, audioUrl, { filename: sanitizeFilename(`${name}.mp3`) });
+  return redirectToAudio(audioUrl);
 }
 
 /* ------------------------------------------------------------------ */
