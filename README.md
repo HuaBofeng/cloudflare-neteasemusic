@@ -1,10 +1,12 @@
 # 声屿 · 网易云音乐网页客户端
 
 > 一个部署在 **Cloudflare Workers** 的网易云音乐网页客户端。  
-> 自包含后端、无需外部 API 服务、PC / 手机双端适配，支持歌单管理、音乐云盘、8 档音质解析、批量下载与 423 个网易云接口调试。
+> 自包含 Worker 前端，支持 API Enhanced / 网易云直连双数据源、PC / 手机双端适配，支持歌单管理、音乐云盘、8 档音质解析、批量下载与 423 个网易云接口调试。
 
 **在线体验：** <https://music.blueni.dpdns.org>  
 **备用地址：** <https://music.blue-ni.eu.cc> · <https://shengyu-cloudflare.hua-lanni.workers.dev>
+
+**数据源：** [NeteaseCloudMusicApi Enhanced 文档](https://docs-neteasecloudmusicapi.focalors.ltd/#/) · 通过 `NETEASE_API_BASE` 配置后启用 API 模式
 
 ![首页](docs/home.png)
 
@@ -14,7 +16,7 @@
 
 声屿不是简单的播放器 Demo，而是一套尽量接近网易云音乐 App 的网页替代方案：
 
-- **一个 Worker 就是全部后端**：直接在 Worker 内调用网易云官方 `/api/*` 接口，不再依赖 `NETEASE_API_BASE` 或第三方 API 服务。
+- **Worker + API Enhanced**：Worker 负责会话、静态资源和业务聚合，网易云数据统一请求 `NETEASE_API_BASE` 指向的 NeteaseCloudMusicApi Enhanced 实例。
 - **完整的账号体系**：Cookie、扫码、手机验证码、密码登录；登录态保存在 `HttpOnly` Cookie 中。
 - **歌单真的能改**：新建、改名、改简介、改标签、换封面、收藏 / 取消收藏、加歌、删歌、批量操作。
 - **不是只能看**：播放、进度恢复、下一首播放、队列、歌词、MV、评论、云盘上传下载、云盘歌曲纠正。
@@ -110,6 +112,7 @@
 - MV 页面播放与 MV 弹窗
 - 本地音频导入、IndexedDB 持久化、离线播放、本地歌单、本地信息编辑
 - PWA 安装、Light / Dark / Auto 主题、封面主题色、Service Worker 离线壳
+- 设置中切换「API Enhanced / 网易云直连」，支持自定义 API 地址
 
 ### API 控制台
 
@@ -150,13 +153,13 @@
   └── Worker /api/*
         │
         ├── Session Cookie（HttpOnly）
-        ├── src/ncm.js —— 网易云直连、Cookie 补全、数据归一化
-        └── music.163.com / interface.music.163.com
+        ├── src/ncm.js —— API 适配 + Cookie 补全 + 数据归一化
+        └── NETEASE_API_BASE（NeteaseCloudMusicApi Enhanced）
 ```
 
 关键设计：
 
-- 所有请求由 Worker 直接发往网易云官方接口，不再需要部署 NeteaseCloudMusicApi。
+- 配置了 `NETEASE_API_BASE` 时，网易云数据请求转发到该 API Enhanced 实例；未配置时默认使用网易云直连。
 - 网易云 Cookie 只存在 Worker 的 `HttpOnly` Session Cookie 中，前端 JS 读不到；本项目默认**不预置**账号 Cookie，访问者需要自己登录。
 - 所有歌曲、歌单、歌手、专辑、评论数据都会归一化成统一结构，前端只处理一种格式。
 - 歌单分页通过 `trackIds + 歌曲详情分批` 实现，不再受 1000 首限制。
@@ -194,6 +197,7 @@
 
    | 变量 | 必填 | 说明 |
    | --- | --- | --- |
+   | `NETEASE_API_BASE` | 否 | 配置后默认走 API Enhanced；不配置则打开网页默认使用网易云直连 |
    | `NCM_COOKIE` | 否 | 仅私有部署可选。公开部署建议留空，让访客自己登录，避免账号被他人使用 |
    | `ACCESS_PASSWORD` | 否 | 给整站加一个 HTTP Basic 访问密码，公开部署建议设置 |
 
@@ -261,12 +265,14 @@ npx wrangler secret put NCM_COOKIE
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
+| `NETEASE_API_BASE` | 否 | 配置后默认走 API Enhanced；留空则默认网易云直连 |
 | `NCM_COOKIE` | 否 | 仅私有部署可选；公开部署请留空 |
 | `ACCESS_PASSWORD` | 否 | 整站 HTTP Basic 访问密码；设置后浏览器会弹窗要求输入 |
 
 本地开发放在 `.dev.vars`：
 
 ```text
+NETEASE_API_BASE=https://163.interface.focalors.ltd
 NCM_COOKIE=MUSIC_U=your_value
 ACCESS_PASSWORD=your_password
 ```

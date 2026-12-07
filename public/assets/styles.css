@@ -4780,6 +4780,37 @@ html[data-theme="light"] .lyric-word.active {
   color: #ffb7b2;
 }
 
+.source-options {
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+}
+
+.source-base-row {
+  display: block;
+  padding: 9px 0;
+}
+
+.source-base-row span {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.source-base-row input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #111827;
+  color: #c8d3e4;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.source-base-row input:disabled {
+  opacity: 0.45;
+}
+
 .setting-toggle {
   position: relative;
   width: 31px;
@@ -5023,6 +5054,12 @@ html[data-theme="light"] .theme-options button.active {
   color: #b23a44;
   border-color: rgba(255, 91, 98, 0.3);
   background: rgba(255, 91, 98, 0.08);
+}
+
+html[data-theme="light"] .source-base-row input {
+  background: #ffffff;
+  color: #26364b;
+  border-color: rgba(22, 35, 54, 0.14);
 }
 
 html[data-theme="light"] .ghost-button {

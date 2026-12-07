@@ -100,6 +100,8 @@
     sleepTimerId: 0,
     sleepMinutes: 0,
     theme: readPref("sy-theme", "dark"),
+    dataSource: readPref("sy-data-source", "direct"),
+    apiBase: readPref("sy-api-base", ""),
     adaptiveColor: readPref("sy-adaptive-color", "1") !== "0",
     fadeEnabled: readPref("sy-fade", "1") !== "0",
     favoritesTab: "playlists",
@@ -319,6 +321,18 @@
 
   init();
 
+  async function loadDataSource() {
+    try {
+      const data = await api("/api/data-source");
+      state.dataSource = data.mode === "direct" ? "direct" : "api";
+      state.apiBase = data.apiBase || "";
+      writePref("sy-data-source", state.dataSource);
+      writePref("sy-api-base", state.apiBase);
+    } catch {
+      /* keep local preference */
+    }
+  }
+
   async function init() {
     if (!QUALITY[state.level]) state.level = "exhigh";
     els.qualitySelect.value = state.level;
@@ -352,6 +366,7 @@
       event.preventDefault();
       state.deferredInstallPrompt = event;
     });
+    await loadDataSource();
     await initAuth();
     await restorePlayback();
     route();
@@ -1687,6 +1702,23 @@
       return;
     }
 
+    const dataSourceButton = event.target.closest("[data-data-source]");
+    if (dataSourceButton) {
+      state.dataSource = dataSourceButton.dataset.dataSource;
+      writePref("sy-data-source", state.dataSource);
+      renderSettingsPage();
+      return;
+    }
+
+    const saveSource = event.target.closest("[data-save-source]");
+    if (saveSource) {
+      const input = document.getElementById("settingsApiBase");
+      if (input) state.apiBase = input.value.trim();
+      writePref("sy-api-base", state.apiBase);
+      saveDataSource();
+      return;
+    }
+
     const toggleSetting = event.target.closest("[data-toggle-setting]");
     if (toggleSetting) {
       if (toggleSetting.dataset.toggleSetting === "adaptive") {
@@ -2043,13 +2075,15 @@
     const cloudDownload = event.target.closest("[data-cloud-download]");
     if (cloudDownload) {
       const id = cloudDownload.dataset.cloudDownload;
-      const a = document.createElement("a");
-      a.href = `/api/cloud/download?id=${encodeURIComponent(id)}`;
-      a.download = "";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      showToast("已开始下载云盘歌曲");
+      (async () => {
+        try {
+          const data = await api(`/api/cloud/url?id=${encodeURIComponent(id)}`);
+          openDirectAudio(data.url);
+          showToast("已解析云盘歌曲的网易直链");
+        } catch (error) {
+          showToast(error?.message || "云盘直链解析失败");
+        }
+      })();
       return;
     }
 
@@ -3138,6 +3172,32 @@
       </div>`;
   }
 
+  async function saveDataSource() {
+    try {
+      const data = await postJson(
+        `/api/data-source?mode=${encodeURIComponent(state.dataSource)}&apiBase=${encodeURIComponent(state.apiBase)}`,
+        {
+          mode: state.dataSource,
+          apiBase: state.apiBase
+        }
+      );
+      state.dataSource = data.mode === "direct" ? "direct" : "api";
+      state.apiBase = data.apiBase || state.apiBase;
+      writePref("sy-data-source", state.dataSource);
+      writePref("sy-api-base", state.apiBase);
+      renderSettingsPage();
+      showToast(
+        state.dataSource === "api"
+          ? "已切换到 API Enhanced"
+          : "已切换到网易云直连"
+      );
+    } catch (error) {
+      showToast(error?.message || "数据源保存失败");
+      await loadDataSource();
+      renderSettingsPage();
+    }
+  }
+
   function renderSettingsPage() {
     const theme = state.theme;
     const quality = state.level;
@@ -3173,6 +3233,22 @@
               </select>
             </div>
             <div class="setting-row"><span>音乐渐入渐出</span><button class="setting-toggle ${state.fadeEnabled ? "on" : ""}" data-toggle-setting="fade" type="button" aria-label="音乐渐入渐出"></button></div>
+          </section>
+          <section class="setting-card">
+            <h3>数据源</h3>
+            <p>选择 API Enhanced 或网易云直连；API 地址可以自定义。</p>
+            <div class="theme-options source-options">
+              <button class="${state.dataSource === "api" ? "active" : ""}" data-data-source="api" type="button">${icon("cloud")}API Enhanced</button>
+              <button class="${state.dataSource === "direct" ? "active" : ""}" data-data-source="direct" type="button">${icon("music")}网易云直连</button>
+            </div>
+            <div class="setting-row source-base-row">
+              <span>API 地址</span>
+              <input id="settingsApiBase" type="url" value="${esc(state.apiBase)}" placeholder="https://163.interface.focalors.ltd" ${state.dataSource === "direct" ? "disabled" : ""} />
+            </div>
+            <div class="setting-row">
+              <span>${state.dataSource === "api" ? "当前使用 API Enhanced" : "当前使用网易云直连"}</span>
+              <button class="ghost-button" data-save-source type="button">保存数据源</button>
+            </div>
           </section>
           <section class="setting-card">
             <h3>PWA</h3>

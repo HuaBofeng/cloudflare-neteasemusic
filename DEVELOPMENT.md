@@ -15,7 +15,7 @@
 
 ```text
 src/worker.js    路由、Session、认证、业务处理器、直链跳转
-src/ncm.js       网易云直连、Cookie 补全、数据归一化、MD5、音频标签
+src/ncm.js       API Enhanced 适配、路径映射、Cookie 补全、数据归一化
 public/app.js    SPA：路由、渲染、播放器、交互、弹窗
 public/index.html 应用壳、SVG 图标、弹窗结构
 public/styles.css 基础样式（历史）
@@ -43,11 +43,12 @@ GET /api/*       → Worker route()
 
 1. 补全 Cookie：`clientCookie(cookie)` 添加 `os=pc`、`appver`、`deviceId`、`__csrf` 等字段。
 2. 参数序列化：对象自动 `JSON.stringify`。
-3. POST 到 `https://music.163.com` + `/api/...`。
-4. 失败或风控时自动重试 `https://interface.music.163.com`。
-5. 解析 JSON，返回原始网易云结构。
+3. 路径映射：把 Worker 内部的 `/api/...` 路径映射到 API Enhanced 路由（如 `/api/v3/song/detail` → `/song/detail`）。
+4. 请求 `NETEASE_API_BASE`（默认 `https://163.interface.focalors.ltd`），Cookie 同时放在请求体和 Cookie 头。
+5. 搜索接口使用 GET，其他接口使用 POST；失败时回退官方直连。
+6. 解析 JSON，返回原始网易云结构。
 
-> 网易云大部分 `/api/*` 接口不需要 weapi 加密，本项目统一使用明文 `/api/*`，减少加密依赖和调试成本。
+> 云盘上传相关路由 API Enhanced 未提供，继续走官方直连；其余业务数据优先走 API Enhanced。
 
 ### 3.3 Session
 

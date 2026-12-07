@@ -78,11 +78,15 @@ corepack enable && pnpm install --frozen-lockfile
 
 | 名称 | 类型 | 必填 | 值 |
 | --- | --- | --- | --- |
+| `NETEASE_API_BASE` | Variable | 否 | API Enhanced 地址；不填默认网易云直连 |
 | `NCM_COOKIE` | Secret | 否 | 仅私有部署可选，公开部署建议留空 |
 | `ACCESS_PASSWORD` | Secret | 否 | 自定义访问密码 |
 
 说明：
 
+- 不配置 `NETEASE_API_BASE` 时，打开网页默认使用网易云直连。
+- 配置 `NETEASE_API_BASE`（例如 `https://163.interface.focalors.ltd`）后，默认使用 API Enhanced。
+- 也可以在网页「设置 → 数据源」里切换 API / 直连，并填写自定义 API 地址。
 - `NCM_COOKIE` 留空也能打开网页，只是没有账号数据（歌单、每日推荐、云盘不可用）。
 - `ACCESS_PASSWORD` 设置后，打开网页会弹出浏览器原生登录框，用户名任意，密码为该值。公开部署强烈建议设置。
 

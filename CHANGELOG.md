@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.0.4 — 2026-12-08
+
+### 新增
+
+- 设置页新增「数据源」：API Enhanced / 网易云直连
+- 支持自定义 API 地址
+- 数据源保存在 HttpOnly Cookie，所有 API 请求自动生效
+- 数据源地址校验：仅 HTTPS、禁止内网地址
+
+### 调整
+
+- 不配置 `NETEASE_API_BASE` 时默认使用网易云直连
+- 配置 `NETEASE_API_BASE` 后默认使用 API Enhanced
+- 云盘下载改为先解析直链再打开，不再走 Worker 音频转发
+- 解析下载任务继续直接使用网易云 CDN 直链
+
+## 2.0.3 — 2026-12-07
+
+### 变更
+
+- 默认数据源切换为 NeteaseCloudMusicApi Enhanced
+- API 地址：`https://163.interface.focalors.ltd`
+- 新增 `NETEASE_API_BASE` 配置，并写入 `wrangler.jsonc`
+- `src/ncm.js` 增加 API 路径适配、搜索参数适配、Cookie 透传
+- 首页、搜索、歌单、专辑、歌手、歌词、评论、MV、登录、云盘列表等接口走 API Enhanced
+- 云盘上传相关接口保留官方直连（API Enhanced 未提供对应路由）
+- 网络异常时自动回退官方直连，避免整站不可用
+
 ## 2.0.2 — 2026-12-06
 
 ### 变更

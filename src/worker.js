@@ -2,7 +2,7 @@
  * 声屿 · Cloudflare Worker
  *
  * 静态资源由 Workers Static Assets 提供，/api/* 由本 Worker 处理。
- * 网易云能力由 src/ncm.js 直接访问 music.163.com，无需外部 API 服务。
+ * 网易云能力统一通过 src/ncm.js 请求 NETEASE_API_BASE（API Enhanced）。
  */
 
 import {
@@ -14,6 +14,7 @@ import {
   hasMusicU,
   normalizeLevel,
   ncmRequest,
+  configureNcm,
   getSongDetail,
   getSongDetails,
   getSongUrl,
@@ -38,7 +39,9 @@ import {
 } from "./ncm.js";
 
 const SESSION_COOKIE = "sy_cf_session";
+const SOURCE_COOKIE = "sy_cf_source";
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+const SOURCE_MAX_AGE = 365 * 24 * 60 * 60;
 const APP_NAME = "shengyu-cloudflare";
 
 class HttpError extends Error {
@@ -82,10 +85,40 @@ function ensureMethod(request, method) {
 
 async function readBody(request) {
   try {
-    return await request.json();
+    const text = await request.text();
+    if (!text) return {};
+    return JSON.parse(text);
   } catch {
     return {};
   }
+}
+
+async function handleDataSource(env, request) {
+  if (request.method === "GET") {
+    const source = readDataSource(request, env);
+    return json({
+      ok: true,
+      mode: source.mode,
+      apiBase: source.apiBase,
+      defaultApiBase: env?.NETEASE_API_BASE || ""
+    });
+  }
+  ensureMethod(request, "POST");
+  const query = new URL(request.url).searchParams;
+  const body = await readBody(request);
+  const payload =
+    body && Object.keys(body).length
+      ? body
+      : {
+          mode: query.get("mode") || "",
+          apiBase: query.get("apiBase") || ""
+        };
+  const source = normalizeDataSource(payload, env?.NETEASE_API_BASE || "");
+  return json(
+    { ok: true, mode: source.mode, apiBase: source.apiBase },
+    200,
+    { "Set-Cookie": sourceCookie(request, source) }
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -171,6 +204,77 @@ function clearSessionCookie(request) {
     "HttpOnly",
     "SameSite=Lax",
     "Max-Age=0",
+    ...(secure ? ["Secure"] : [])
+  ].join("; ");
+}
+
+function normalizeDataSource(value = {}, fallbackBase = "") {
+  const mode = value?.mode === "direct" ? "direct" : "api";
+  if (mode === "direct") return { mode, apiBase: "" };
+  const candidate =
+    String(value?.apiBase || "").trim() ||
+    String(fallbackBase || "").trim();
+  if (!candidate) {
+    if (value?.mode === "api") {
+      throw new HttpError("请填写 API 地址", 400, "BAD_API_BASE");
+    }
+    return { mode: "direct", apiBase: "" };
+  }
+  let url;
+  try {
+    url = new URL(candidate);
+  } catch {
+    throw new HttpError("API 地址格式不正确", 400, "BAD_API_BASE");
+  }
+  if (url.protocol !== "https:") {
+    throw new HttpError("API 地址必须使用 HTTPS", 400, "BAD_API_BASE");
+  }
+  const host = url.hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    /^(?:10\.|127\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(
+      host
+    ) ||
+    host.endsWith(".local")
+  ) {
+    throw new HttpError("API 地址不能指向内网", 400, "BAD_API_BASE");
+  }
+  if (url.username || url.password) {
+    throw new HttpError("API 地址不能包含账号密码", 400, "BAD_API_BASE");
+  }
+  const base = `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+  return { mode, apiBase: base };
+}
+
+function readDataSource(request, env) {
+  const cookies = parseCookies(request.headers.get("Cookie"));
+  const encoded = cookies[SOURCE_COOKIE];
+  const fallbackBase = String(env?.NETEASE_API_BASE || "").trim();
+  if (encoded) {
+    try {
+      const parsed = JSON.parse(decodeBase64Url(encoded));
+      return normalizeDataSource(parsed, fallbackBase);
+    } catch {
+      /* fall through to env default */
+    }
+  }
+  if (!fallbackBase) return { mode: "direct", apiBase: "" };
+  return normalizeDataSource(
+    { mode: "api", apiBase: fallbackBase },
+    fallbackBase
+  );
+}
+
+function sourceCookie(request, source) {
+  const secure = new URL(request.url).protocol === "https:";
+  return [
+    `${SOURCE_COOKIE}=${encodeBase64Url(JSON.stringify(source))}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${SOURCE_MAX_AGE}`,
     ...(secure ? ["Secure"] : [])
   ].join("; ");
 }
@@ -2275,9 +2379,7 @@ async function handleCloudDelete(env, request) {
   return json({ ok: true, ids });
 }
 
-async function handleCloudDownload(env, request, url) {
-  ensureMethod(request, "GET");
-  const id = validateId(url.searchParams.get("id"), "云盘歌曲 ID");
+async function resolveCloudAudio(env, request, id) {
   const { cookie } = await requireAuth(env, request);
   let name = "cloud-audio";
   let audioUrl = "";
@@ -2299,7 +2401,21 @@ async function handleCloudDownload(env, request, url) {
     audioUrl = resolved.audio?.url || "";
   }
   if (!audioUrl) throw new HttpError("云盘歌曲暂时没有可用音频", 502, "NO_AUDIO");
-  return redirectToAudio(audioUrl);
+  return { url: audioUrl, name };
+}
+
+async function handleCloudUrl(env, request, url) {
+  ensureMethod(request, "GET");
+  const id = validateId(url.searchParams.get("id"), "云盘歌曲 ID");
+  const result = await resolveCloudAudio(env, request, id);
+  return json({ ok: true, url: result.url });
+}
+
+async function handleCloudDownload(env, request, url) {
+  ensureMethod(request, "GET");
+  const id = validateId(url.searchParams.get("id"), "云盘歌曲 ID");
+  const result = await resolveCloudAudio(env, request, id);
+  return redirectToAudio(result.url);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2533,6 +2649,7 @@ async function route(request, env) {
   if (path === "/api/cloud/match") return handleCloudMatch(env, request);
   if (path === "/api/cloud/delete") return handleCloudDelete(env, request);
   if (path === "/api/cloud/download") return handleCloudDownload(env, request, url);
+  if (path === "/api/cloud/url") return handleCloudUrl(env, request, url);
 
   if (path === "/api/parse/song") return handleParseSong(env, request, url);
   if (path === "/api/parse/playlist") return handleParsePlaylist(env, request, url);
@@ -2540,6 +2657,7 @@ async function route(request, env) {
 
   if (path === "/api/ncm") return handleNcmConsole(env, request);
 
+  if (path === "/api/data-source") return handleDataSource(env, request);
   if (path === "/api/auth/config") return handleAuthConfig(env);
   if (path === "/api/auth/session") return handleAuthSession(env, request);
   if (path === "/api/auth/cookie") return handleAuthCookie(env, request);
@@ -2557,6 +2675,12 @@ async function route(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const source = readDataSource(request, env);
+    configureNcm({
+      ...env,
+      DATA_SOURCE: source.mode,
+      NETEASE_API_BASE: source.apiBase
+    });
 
     if (env?.ACCESS_PASSWORD) {
       const header = request.headers.get("Authorization") || "";
