@@ -11,6 +11,8 @@
 ### 调整
 
 - 版本号统一从 `APP_VERSION` 读取
+- 新增 `scripts/cloudflare-build.sh` / `cloudflare-deploy.sh`，构建前自动打印命令、版本与提交号
+- README / DEPLOY 增加 `set -x` 输出构建命令的说明
 
 ## 2.0.5 — 2026-12-08
 
