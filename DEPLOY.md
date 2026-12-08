@@ -58,26 +58,23 @@ node_modules/
 | --- | --- | --- |
 | Project name | `shengyu-cloudflare` | 最终地址会带这个名字 |
 | Root directory | `/` | 如果仓库根目录就是本项目；如果项目在子目录，填实际目录 |
-| Build command | `bash scripts/cloudflare-build.sh` | 自动输出构建命令、Node/pnpm 版本、提交号，再安装依赖 |
-| Deploy command | `bash scripts/cloudflare-deploy.sh` | 自动输出部署命令，再执行 `npx wrangler deploy` |
+| Build command | `pnpm install --frozen-lockfile` | 使用仓库自带的 pnpm-lock.yaml |
+| Deploy command | `npx wrangler deploy` | 读取 `wrangler.jsonc` 并部署 |
 | Node version | `22` | 在高级设置里可选 |
 
 > **不要使用 `npm install`**。仓库使用 pnpm-lock.yaml，Cloudflare 也会自动用 pnpm 安装依赖；再执行 npm install 会出现 `Cannot read properties of null (reading 'edgesOut')`。
 
-如果不想用脚本，也可以直接在 Build command 里写：
+如果还想在日志中额外打印实际命令，可以使用可选脚本：
+
+```bash
+bash scripts/cloudflare-build.sh
+```
+
+或者直接在命令前加 `set -x`：
 
 ```bash
 set -x
 pnpm install --frozen-lockfile
-```
-
-`set -x` 会把执行的命令打印到 Cloudflare 构建日志里。
-
-Deploy command 同理：
-
-```bash
-set -x
-npx wrangler deploy
 ```
 
 > 项目没有构建产物，`public/` 会作为 Workers Static Assets 直接上传。
@@ -106,7 +103,7 @@ npx wrangler deploy
 
 1. 拉取 GitHub 仓库；
 2. 自动检测并执行 pnpm install；
-3. 执行 Build command（`bash scripts/cloudflare-build.sh`，脚本会先打印命令再执行）；
+3. 执行 Build command（`pnpm install --frozen-lockfile`）；
 4. 执行 `npx wrangler deploy`；
 5. 上传 Worker 与 `public/` 静态资源；
 6. 分配 `https://<project>.<subdomain>.workers.dev`。

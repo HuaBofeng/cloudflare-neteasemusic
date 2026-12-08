@@ -183,12 +183,16 @@
    | 配置项 | 值 |
    | --- | --- |
    | Root directory | 仓库根目录（若项目在子目录，填写实际项目目录） |
-   | Build command | `bash scripts/cloudflare-build.sh` |
-   | Deploy command | `bash scripts/cloudflare-deploy.sh` |
+   | Build command | `pnpm install --frozen-lockfile` |
+   | Deploy command | `npx wrangler deploy` |
 
-   构建脚本会先打印构建命令、Node/pnpm 版本和提交号，再执行安装；部署脚本会先打印部署命令。
+   如果还想在日志中额外打印实际命令，可以使用可选脚本：
 
-   如果不想用脚本，Build command 也可以直接写：
+   ```bash
+   bash scripts/cloudflare-build.sh
+   ```
+
+   或者直接在命令前加 `set -x`：
 
    ```bash
    set -x
@@ -209,7 +213,7 @@
    | `NCM_COOKIE` | 否 | 仅私有部署可选。公开部署建议留空，让访客自己登录，避免账号被他人使用 |
    | `ACCESS_PASSWORD` | 否 | 给整站加一个 HTTP Basic 访问密码，公开部署建议设置 |
 
-6. 点击 **Deploy**。Cloudflare 会执行 `bash scripts/cloudflare-build.sh` 和 `bash scripts/cloudflare-deploy.sh`，构建日志会先输出实际命令，再安装依赖并部署，最后在 `*.workers.dev` 分配地址。
+6. 点击 **Deploy**。Cloudflare 会执行 `pnpm install --frozen-lockfile` 和 `npx wrangler deploy`，并在 `*.workers.dev` 分配地址。
 7. 如需自定义域名：Workers → 你的 Worker → Settings → Domains & Routes → Add custom domain。
 
 > GitHub 授权弹窗必须由仓库所有者本人在 Cloudflare 控制台完成，无法通过 API 代替。
