@@ -135,6 +135,7 @@
     parseLevel: readPref("sy-parse-level", "lossless"),
     parseSelected: new Set(),
     parseBatchRunning: false,
+    downloadAllRunning: false,
     parsePlaylistOffset: 0,
     parsePlaylistHasMore: false,
     playbackTimer: 0,
@@ -319,7 +320,7 @@
   };
 
   const audio = els.audio;
-  const APP_VERSION = "2.0.8";
+  const APP_VERSION = "2.0.9";
   const REPO_URL = "https://github.com/HuaBofeng/neteasemusic-cloudflare";
 
   const PAGE_COPYRIGHT_HTML = `
@@ -1486,9 +1487,9 @@
       showToast("没有可下载的歌曲");
       return;
     }
-    if (list.length > 50) {
-      showToast("单次最多下载 50 首，已选择前 50 首");
-      list = list.slice(0, 50);
+    if (list.length > 300) {
+      showToast("单次最多下载 300 首，已选择前 300 首");
+      list = list.slice(0, 300);
     }
     state.batchDownloadSongs = list;
     openQualitySheet(list[0], "batch");
@@ -2215,6 +2216,12 @@
       state.parseLevel = parseLevel.dataset.parseLevel;
       writePref("sy-parse-level", state.parseLevel);
       renderParsePage();
+      return;
+    }
+
+    const parseDownloadAll = event.target.closest("[data-parse-download-all]");
+    if (parseDownloadAll) {
+      downloadAllPlaylistSongs(parseDownloadAll);
       return;
     }
 
@@ -3663,7 +3670,7 @@
         <input id="parsePlaylistInput" type="text" placeholder="歌单 ID 或链接，例如 3778678 / https://music.163.com/playlist?id=..." autocomplete="off" spellcheck="false" />
         <button class="primary-button" data-parse-playlist type="button">${icon("list")}${count ? "重新解析" : "开始解析"}</button>
       </div>
-      <p class="parse-hint">每次解析 100 首，逐首校验真实可用音质。批量下载单次最多 50 首，避免浏览器拦截。</p>
+      <p class="parse-hint">每次解析 100 首，逐首校验真实可用音质。点击「下载全部」会一次解析整张歌单并逐首保存。</p>
       <div id="parsePlaylistResult">${state.parsePlaylistResult ? renderParsePlaylistResult(state.parsePlaylistResult) : renderParseEmpty("输入歌单 ID 开始解析", "选择了音质后，会批量解析当前页歌曲并显示每首的可用状态。")}</div>`;
   }
 
@@ -3718,6 +3725,7 @@
         <div class="parse-batch-bar">
           <button class="ghost-button" data-parse-select-all type="button">${selected === songs.length && songs.length ? "取消全选" : "全选"}（${selected}/${songs.length}）</button>
           <button class="primary-button" data-parse-batch-download type="button">${icon("download")}批量下载${selected ? ` ${selected} 首` : ""}</button>
+          <button class="ghost-button" data-parse-download-all type="button">${icon("download")}下载全部${data.trackCount ? ` ${data.trackCount} 首` : ""}</button>
           <span>优先使用已解析的 ${QUALITY[state.parseLevel]?.label || state.parseLevel} 音频</span>
         </div>
         <div class="parse-track-list">
@@ -3955,6 +3963,67 @@
       if (button) {
         button.disabled = false;
         button.innerHTML = `${icon("list")}重新解析`;
+      }
+    }
+  }
+
+  async function downloadAllPlaylistSongs(button) {
+    if (state.downloadAllRunning) return;
+    const playlistId = state.parsePlaylistResult?.playlist?.id;
+    if (!playlistId) {
+      showToast("请先解析一个歌单");
+      return;
+    }
+    const level = state.parseLevel;
+    const total = Number(state.parsePlaylistResult?.trackCount || 0);
+    state.downloadAllRunning = true;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在解析全部…";
+    }
+    showToast(`正在解析全部 ${total || "所有"} 首歌…`);
+    try {
+      const data = await api(
+        `/api/parse/playlist?id=${encodeURIComponent(playlistId)}&limit=300&offset=0&level=${encodeURIComponent(level)}`
+      );
+      const songs = data.songs || [];
+      state.parsePlaylistResult = data;
+      state.parsePlaylistOffset = songs.length;
+      state.parsePlaylistHasMore = Boolean(data.hasMore);
+      state.parseSelected.clear();
+      const container = $("parsePlaylistResult");
+      if (container) container.innerHTML = renderParsePlaylistResult(data);
+      const ready = songs.filter((song) => song.parsedQuality?.url);
+      if (!ready.length) {
+        showToast("没有解析到可下载的歌曲");
+        return;
+      }
+      let saved = 0;
+      let failed = 0;
+      for (const [index, song] of ready.entries()) {
+        try {
+          showToast(`正在下载 ${index + 1}/${ready.length}：${song.name}`);
+          await saveDirectAudio(
+            song.parsedQuality.url,
+            downloadFilename(song, level)
+          );
+          saved += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      showToast(
+        failed
+          ? `全部下载完成：成功 ${saved} 首，失败 ${failed} 首`
+          : `全部下载完成：共 ${saved} 首`
+      );
+    } catch (error) {
+      showToast(error?.message || "全部解析失败");
+    } finally {
+      state.downloadAllRunning = false;
+      if (button) {
+        button.disabled = false;
+        button.innerHTML = `${icon("download")}下载全部${total ? ` ${total} 首` : ""}`;
       }
     }
   }
