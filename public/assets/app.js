@@ -319,6 +319,24 @@
   };
 
   const audio = els.audio;
+  const APP_VERSION = "2.0.6";
+  const REPO_URL = "https://github.com/HuaBofeng/neteasemusic-cloudflare";
+
+  const PAGE_COPYRIGHT_HTML = `
+    <footer class="page-copyright">
+      <div class="page-copyright-main">
+        <span>&copy; 2026 Shengyu / 声屿</span>
+        <a href="${REPO_URL}" target="_blank" rel="noreferrer">GitHub</a>
+        <span>v${APP_VERSION}</span>
+      </div>
+      <span class="page-copyright-note">非官方客户端 · 音乐版权归原权利人所有 · Not affiliated with NetEase</span>
+    </footer>`;
+
+  function ensurePageCopyright() {
+    const inner = els.page?.querySelector(".page-inner");
+    if (!inner || inner.querySelector(".page-copyright")) return;
+    inner.insertAdjacentHTML("beforeend", PAGE_COPYRIGHT_HTML);
+  }
 
   init();
 
@@ -350,6 +368,11 @@
       state.playMode = "loop";
     }
     bindEvents();
+    new MutationObserver(ensurePageCopyright).observe(els.page, {
+      childList: true,
+      subtree: true
+    });
+    ensurePageCopyright();
     updatePlayerIcon();
     updatePlayModeUI();
     updateProgressUI(0, 0);
@@ -1717,6 +1740,18 @@
       if (input) state.apiBase = input.value.trim();
       writePref("sy-api-base", state.apiBase);
       saveDataSource();
+      return;
+    }
+
+    const checkUpdateButton = event.target.closest("[data-check-update]");
+    if (checkUpdateButton) {
+      checkUpdate(checkUpdateButton);
+      return;
+    }
+
+    const changelogButton = event.target.closest("[data-toggle-changelog]");
+    if (changelogButton) {
+      toggleChangelog(changelogButton);
       return;
     }
 
@@ -3173,6 +3208,80 @@
       </div>`;
   }
 
+  function compareVersion(left, right) {
+    const a = String(left || "0").split(".").map((part) => Number(part) || 0);
+    const b = String(right || "0").split(".").map((part) => Number(part) || 0);
+    const length = Math.max(a.length, b.length);
+    for (let index = 0; index < length; index += 1) {
+      if ((a[index] || 0) !== (b[index] || 0)) {
+        return (a[index] || 0) > (b[index] || 0) ? 1 : -1;
+      }
+    }
+    return 0;
+  }
+
+  async function checkUpdate(button) {
+    const status = document.getElementById("settingsUpdateStatus");
+    if (status) {
+      status.hidden = false;
+      status.className = "settings-update-status";
+      status.textContent = "正在检查更新…";
+    }
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(
+        "https://api.github.com/repos/HuaBofeng/neteasemusic-cloudflare/contents/package.json?ref=main",
+        { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" }
+      );
+      if (!response.ok) throw new Error("GitHub HTTP " + response.status);
+      const payload = await response.json();
+      const binary = atob(String(payload.content || "").replace(/\s/g, ""));
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      const remote = JSON.parse(new TextDecoder().decode(bytes));
+      const latest = String(remote.version || "");
+      if (!latest) throw new Error("远程版本号为空");
+      if (status) {
+        if (compareVersion(latest, APP_VERSION) > 0) {
+          status.className = "settings-update-status is-new";
+          status.innerHTML = `发现新版本 <a href="${REPO_URL}/releases" target="_blank" rel="noreferrer">v${esc(latest)}</a>，当前 v${APP_VERSION}`;
+        } else {
+          status.className = "settings-update-status is-latest";
+          status.textContent = `已是最新版本 v${APP_VERSION}`;
+        }
+      }
+    } catch {
+      if (status) {
+        status.className = "settings-update-status is-error";
+        status.innerHTML = `检查失败，请前往 <a href="${REPO_URL}" target="_blank" rel="noreferrer">GitHub</a> 查看`;
+      }
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function toggleChangelog(button) {
+    const panel = document.getElementById("settingsChangelog");
+    if (!panel) return;
+    if (!panel.hidden) {
+      panel.hidden = true;
+      if (button) button.textContent = "查看更新日志";
+      return;
+    }
+    panel.hidden = false;
+    if (button) button.textContent = "收起更新日志";
+    if (panel.dataset.loaded === "1") return;
+    panel.innerHTML = '<div class="parse-loading"><span class="spinner"></span><span>正在读取更新日志…</span></div>';
+    try {
+      const response = await fetch("/CHANGELOG.md", { cache: "no-store" });
+      if (!response.ok) throw new Error("CHANGELOG.md");
+      const text = await response.text();
+      panel.dataset.loaded = "1";
+      panel.innerHTML = `<pre class="changelog-text">${esc(text)}</pre>`;
+    } catch {
+      panel.innerHTML = `<p class="copyright-note">更新日志读取失败，请访问 <a href="${REPO_URL}/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">GitHub</a>。</p>`;
+    }
+  }
+
   async function saveDataSource() {
     try {
       const data = await postJson(
@@ -3258,8 +3367,13 @@
           </section>
           <section class="setting-card">
             <h3>关于声屿</h3>
-            <p class="copyright-line">&copy; 2026 声屿 / Shengyu · v2.0.5</p>
-            <div class="setting-row"><span>项目源码</span><a class="ghost-button" href="https://github.com/HuaBofeng/neteasemusic-cloudflare" target="_blank" rel="noreferrer">GitHub</a></div>
+            <p class="copyright-line">&copy; 2026 声屿 / Shengyu · v${APP_VERSION}</p>
+            <div class="setting-row"><span>项目源码</span><a class="ghost-button" href="${REPO_URL}" target="_blank" rel="noreferrer">GitHub</a></div>
+            <div class="setting-row"><span>当前版本</span><span>v${APP_VERSION}</span></div>
+            <div class="setting-row"><span>检查更新</span><button class="ghost-button" data-check-update type="button">检查更新</button></div>
+            <div class="setting-row"><span>更新日志</span><button class="ghost-button" data-toggle-changelog type="button">查看更新日志</button></div>
+            <div class="settings-update-status" id="settingsUpdateStatus" hidden></div>
+            <div class="settings-changelog" id="settingsChangelog" hidden></div>
             <div class="setting-row"><span>数据接口</span><span>${state.dataSource === "api" ? "NeteaseCloudMusicApi Enhanced" : "网易云官方直连"}</span></div>
             <div class="setting-row"><span>第三方项目</span><span>NeteaseCloudMusicApi Enhanced</span></div>
             <p class="copyright-note">本项目为非官方客户端，与网易云音乐无隶属关系；音乐版权归原权利人所有。</p>

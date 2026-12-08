@@ -114,6 +114,8 @@
 - 本地音频导入、IndexedDB 持久化、离线播放、本地歌单、本地信息编辑
 - PWA 安装、Light / Dark / Auto 主题、封面主题色、Service Worker 离线壳
 - 设置中切换「API Enhanced / 网易云直连」，支持自定义 API 地址
+- 设置中检查更新、查看更新日志
+- 每个页面底部显示版权与 GitHub 入口
 
 ### API 控制台
 
