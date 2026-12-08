@@ -2472,13 +2472,19 @@ async function handleParsePlaylist(env, request, url) {
 
 async function handleParseBatch(env, request) {
   ensureMethod(request, "POST");
-  const { cookie } = await requireAuth(env, request);
+  const { cookie } = resolveCookie(request, env);
   const body = await readBody(request);
-  const ids = (body.ids || [])
+  const batchUrl = new URL(request.url);
+  const queryIds = (batchUrl.searchParams.get("ids") || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const ids = (Array.isArray(body.ids) && body.ids.length ? body.ids : queryIds)
     .map(String)
     .filter((id) => /^\d{1,20}$/.test(id))
     .slice(0, 30);
-  const level = PARSE_LEVELS.find((item) => item.key === body.level) || PARSE_LEVELS[5];
+  const levelKey = body.level || batchUrl.searchParams.get("level") || "exhigh";
+  const level = PARSE_LEVELS.find((item) => item.key === levelKey) || PARSE_LEVELS[5];
   if (!ids.length) throw new HttpError("缺少歌曲 ID", 400, "BAD_IDS");
   const items = await mapLimit(ids, 3, async (id) => {
     const quality = await scanQuality(id, level, { cookie });
