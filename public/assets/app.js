@@ -319,7 +319,7 @@
   };
 
   const audio = els.audio;
-  const APP_VERSION = "2.0.6";
+  const APP_VERSION = "2.0.7";
   const REPO_URL = "https://github.com/HuaBofeng/neteasemusic-cloudflare";
 
   const PAGE_COPYRIGHT_HTML = `

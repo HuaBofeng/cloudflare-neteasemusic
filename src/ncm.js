@@ -413,7 +413,7 @@ export async function ncmRequest(path, params = {}, opts = {}) {
 
   if (NCM_API_BASE) {
     const directOnly =
-      /^\/api\/(?:nos\/|upload\/cloud|cloud\/upload|cloud\/pub|cloud\/del)/.test(
+      /^\/api\/(?:nos\/|upload\/cloud|cloud\/upload|cloud\/pub|cloud\/del|song\/enhance\/(?:player\/url|play\/mv\/url))/.test(
         String(path || "")
       );
     if (!directOnly) {
