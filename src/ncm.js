@@ -1,3 +1,4 @@
+/* © 2026 HuaBofeng · https://github.com/HuaBofeng/neteasemusic-cloudflare */
 /**
  * 声屿 · NetEase transport
  *

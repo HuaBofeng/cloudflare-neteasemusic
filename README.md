@@ -4,7 +4,8 @@
 > 自包含 Worker 前端，支持 API Enhanced / 网易云直连双数据源、PC / 手机双端适配，支持歌单管理、音乐云盘、8 档音质解析、批量下载与 423 个网易云接口调试。
 
 **在线体验：** <https://music.blueni.dpdns.org>  
-**备用地址：** <https://music.blue-ni.eu.cc> · <https://shengyu-cloudflare.hua-lanni.workers.dev>
+**备用地址：** <https://music.blue-ni.eu.cc> · <https://shengyu-cloudflare.hua-lanni.workers.dev>  
+**源码 / 版权：** <https://github.com/HuaBofeng/neteasemusic-cloudflare> · © 2026 HuaBofeng
 
 **数据源：** [NeteaseCloudMusicApi Enhanced 文档](https://docs-neteasecloudmusicapi.focalors.ltd/#/) · 通过 `NETEASE_API_BASE` 配置后启用 API 模式
 
@@ -409,3 +410,12 @@ node tools/screenshots.mjs      # 重新生成 docs 截图
 - 运行平台：[Cloudflare Workers](https://workers.cloudflare.com/)
 
 音乐版权归原作者及权利方所有。本项目仅用于学习与技术研究，请勿用于商业用途。
+
+
+## 版权与来源
+
+Copyright © 2026 HuaBofeng
+
+- 项目仓库：<https://github.com/HuaBofeng/neteasemusic-cloudflare>
+- 第三方项目与免责声明见 [NOTICE.md](NOTICE.md)
+- 本项目是非官方客户端，与网易云音乐无隶属关系；音乐版权归原权利人所有。

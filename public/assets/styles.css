@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg: #0f1420;
   --sidebar: #151b28;
   --panel: #1a2232;
@@ -5331,4 +5331,66 @@ html[data-theme="light"] body.has-cover-color .np-shade {
   .spectrum-canvas {
     height: 30px;
   }
+}
+
+
+.site-copyright {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 30px 12px;
+  color: #657287;
+  font-family: var(--mono);
+  font-size: 7.5px;
+  letter-spacing: 0.02em;
+}
+
+.site-copyright a {
+  color: #9eacbf;
+  border-bottom: 1px solid rgba(158, 172, 191, 0.3);
+}
+
+.site-copyright a:hover {
+  color: #ffb7b2;
+  border-color: rgba(255, 183, 178, 0.5);
+}
+
+html[data-theme="light"] .site-copyright {
+  color: #7a8799;
+}
+
+html[data-theme="light"] .site-copyright a {
+  color: #43536a;
+  border-color: rgba(67, 83, 106, 0.25);
+}
+
+
+.copyright-line {
+  margin: 0 0 4px;
+  color: #9eacbf !important;
+  font-family: var(--mono);
+  font-size: 8px !important;
+}
+
+.copyright-note {
+  margin: 8px 0 0;
+  color: #657287 !important;
+  font-size: 8px !important;
+  line-height: 1.6;
+}
+
+.setting-card a.ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+html[data-theme="light"] .copyright-line {
+  color: #43536a !important;
+}
+
+html[data-theme="light"] .copyright-note {
+  color: #7a8799 !important;
 }

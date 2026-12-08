@@ -1,3 +1,4 @@
+/* © 2026 HuaBofeng · https://github.com/HuaBofeng/neteasemusic-cloudflare */
 (() => {
   "use strict";
 
@@ -3254,6 +3255,14 @@
             <h3>PWA</h3>
             <p>安装到桌面/主屏幕，像原生应用一样打开。</p>
             <div class="setting-row"><span>安装声屿</span><button class="ghost-button" data-install-pwa type="button">安装</button></div>
+          </section>
+          <section class="setting-card">
+            <h3>关于声屿</h3>
+            <p class="copyright-line">&copy; 2026 声屿 / Shengyu · v2.0.5</p>
+            <div class="setting-row"><span>项目源码</span><a class="ghost-button" href="https://github.com/HuaBofeng/neteasemusic-cloudflare" target="_blank" rel="noreferrer">GitHub</a></div>
+            <div class="setting-row"><span>数据接口</span><span>${state.dataSource === "api" ? "NeteaseCloudMusicApi Enhanced" : "网易云官方直连"}</span></div>
+            <div class="setting-row"><span>第三方项目</span><span>NeteaseCloudMusicApi Enhanced</span></div>
+            <p class="copyright-note">本项目为非官方客户端，与网易云音乐无隶属关系；音乐版权归原权利人所有。</p>
           </section>
           <section class="setting-card">
             <h3>账号与数据</h3>
